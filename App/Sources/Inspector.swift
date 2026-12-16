@@ -127,9 +127,7 @@ struct Inspector: View {
     private func textSection(_ object: DrawingObject) -> some View {
         Section("Text") {
             let style = object.label.style
-            Picker("Font", selection: value("font", style.font, \.label.style.font)) {
-                ForEach(LabelFont.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
+            FontPicker(font: value("font", style.font, \.label.style.font))
             NumberRow(name: "Size", value: value("font size", style.size, \.label.style.size), range: 1 ... 1000)
             ColorRow(name: "Colour", color: value("text colour", style.color, \.label.style.color))
             Picker("Align", selection: value("align", style.alignment, \.label.style.alignment)) {

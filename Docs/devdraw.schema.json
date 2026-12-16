@@ -208,10 +208,17 @@
           "default": 0
         },
         "font": {
-          "enum": [
+          "description": "The name of a font family. The examples come with DevDraw and look the same everywhere; any other has to be on the device.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "examples": [
             "Inter",
             "STIX Two Text",
-            "JetBrains Mono"
+            "JetBrains Mono",
+            "Latin Modern Roman",
+            "Latin Modern Sans",
+            "Latin Modern Mono"
           ],
           "default": "Inter"
         },
@@ -380,10 +387,17 @@
           "default": "arrow"
         },
         "font": {
-          "enum": [
+          "description": "The name of a font family. The examples come with DevDraw and look the same everywhere; any other has to be on the device.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "examples": [
             "Inter",
             "STIX Two Text",
-            "JetBrains Mono"
+            "JetBrains Mono",
+            "Latin Modern Roman",
+            "Latin Modern Sans",
+            "Latin Modern Mono"
           ],
           "default": "Inter"
         },

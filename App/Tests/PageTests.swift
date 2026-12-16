@@ -96,4 +96,22 @@ struct PageTests {
         let arranging = ObjectAction.format + ObjectAction.grouping + ObjectAction.order + ObjectAction.alignment
         #expect(arranging.allSatisfy { action in AppCommand.all.contains { $0.command == .object(action) && $0.title == action.title } })
     }
+
+    #if os(iOS)
+        @Test func fontFilesCanBeAddedAndRemoved() throws {
+            let library = FontLibrary.shared, folder = try TemporaryFolder()
+            // Any font file that is at hand: one of the equations' fonts.
+            let files = FileManager.default.enumerator(at: Bundle.main.bundleURL, includingPropertiesForKeys: nil)
+            let file = try #require(files?.compactMap { $0 as? URL }.first { $0.lastPathComponent == "KaTeX_Fraktur-Regular.ttf" })
+            let family = try #require(LabelFont(rawValue: "KaTeX_Fraktur"))
+            #expect(!library.added.contains(family))
+            let text = folder.url.appending(path: "fake.ttf")
+            try Data("no font".utf8).write(to: text)
+            #expect(try library.add([file, text]) == ["fake.ttf"])
+            #expect(library.added.contains(family) && library.isAvailable(family))
+            try library.remove(family)
+            #expect(!library.added.contains(family))
+            #expect((try? FileManager.default.contentsOfDirectory(atPath: FontLibrary.folder.path))?.contains("fake.ttf") == false)
+        }
+    #endif
 }

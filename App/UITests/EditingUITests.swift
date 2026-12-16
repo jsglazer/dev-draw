@@ -72,7 +72,10 @@ final class EditingUITests: XCTestCase {
         keepScreenshot("4c-polygon")
 
         app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        app.collectionViews.firstMatch.swipeUp()
         XCTAssertTrue(app.buttons["Edit Shortcuts File…"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Add Font Files…"].firstMatch.exists)
         keepScreenshot("4d-settings")
         app.buttons["Edit Shortcuts File…"].firstMatch.tap()
         XCTAssertTrue(app.textViews["shortcuts-file"].firstMatch.waitForExistence(timeout: 5))

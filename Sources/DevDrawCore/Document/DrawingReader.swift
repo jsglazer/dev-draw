@@ -219,7 +219,8 @@ public enum DrawingReader {
     private static func label(_ fallback: ObjectLabel, _ fields: inout FieldReader) -> ObjectLabel {
         let black = fallback.style.color
         let style = LabelStyle(
-            font: fields.choice("font", default: fallback.style.font),
+            font: fields
+                .optional("font", default: fallback.style.font, expecting: "the name of a font, such as \"Inter\"") { $0.string.flatMap(LabelFont.init) },
             size: fields.number("fontSize", default: fallback.style.size, in: DrawingLimits.fontSize),
             alignment: fields.choice("align", default: fallback.style.alignment),
             color: fields.optional("textColor", default: black, expecting: "a colour such as \"#3366CC\"") { $0.string.flatMap(RGBA.init(hex:)) },

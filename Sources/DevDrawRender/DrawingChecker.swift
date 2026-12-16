@@ -37,6 +37,10 @@ public enum DrawingChecker {
         for key in layout.composed.label.variableKeys.sorted() where variables.value(of: key) == nil {
             issues.append(DrawingIssue(.warning, objectID: id, "The variable %\(key)% has no stored value. Reload the data in the app, or correct the name."))
         }
+        guard LabelFonts.isAvailable(label.style.font) else {
+            let name = label.style.font.rawValue
+            return issues + [DrawingIssue(.warning, objectID: id, "The font \(name) is not on this device, so Inter is shown instead.")]
+        }
         let missing = layout.missingCharacters()
         if !missing.isEmpty {
             let list = missing.prefix(10).map { "\"\($0)\"" }.joined(separator: ", ")

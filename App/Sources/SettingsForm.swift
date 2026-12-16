@@ -19,12 +19,51 @@ struct SettingsForm: View {
                     Toggle("Snap to shapes", isOn: $preferences.snapsToShapes)
                 }
                 Section("New drawings") { PaperRows(paper: $preferences.newPaper, unit: preferences.unit) }
+            }
+            FontSection()
+            if canEdit {
                 ShortcutSection(shortcuts: .shared, editsFile: $editsShortcuts)
             }
         }
         .formStyle(.grouped)
         .sheet(isPresented: $editsShortcuts) { ShortcutEditor(shortcuts: .shared) }
     }
+}
+
+/// Shows the fonts that were added to this device, and adds more on iPad and iPhone.
+private struct FontSection: View {
+    @Environment(\.dsTheme) private var theme
+    private let library = FontLibrary.shared
+    #if os(iOS)
+        @State private var picks = false
+        @State private var problem: String?
+    #endif
+
+    var body: some View {
+        Section("Fonts") {
+            #if os(macOS)
+                Text("Labels can use every font that is installed on this Mac. Other devices need the same font.").foregroundStyle(theme.color("muted"))
+            #else
+                ForEach(library.added, id: \.self) { Text($0.rawValue) }
+                    .onDelete { rows in attempt { for row in rows.map({ library.added[$0] }) { try library.remove(row) } } }
+                Button("Add Font Files…") { picks = true }
+                    .fileImporter(isPresented: $picks, allowedContentTypes: [.font], allowsMultipleSelection: true) { result in
+                        attempt {
+                            let refused = try library.add(result.get())
+                            if !refused.isEmpty { problem = "Not a font: \(refused.joined(separator: ", "))" }
+                        }
+                    }
+                if let problem { Text(problem).foregroundStyle(theme.color("error")) }
+            #endif
+        }
+    }
+
+    #if os(iOS)
+        private func attempt(_ action: () throws -> Void) {
+            problem = nil
+            do { try action() } catch { problem = error.localizedDescription }
+        }
+    #endif
 }
 
 struct UnitPicker: View {

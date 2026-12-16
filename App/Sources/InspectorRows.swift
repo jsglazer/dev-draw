@@ -1,4 +1,5 @@
 import DevDrawCore
+import DevDrawRender
 import SwiftUI
 
 /// A number that can be typed or stepped.
@@ -100,4 +101,25 @@ struct PaperRows: View {
         case let .format(format): paper = paper?.isLandscape == true ? format.paper.turned : format.paper
         }
     }
+}
+
+/// Chooses the font of labels, from those in the app and those on the device.
+struct FontPicker: View {
+    @Binding var font: LabelFont
+    private let library = FontLibrary.shared
+
+    var body: some View {
+        Picker("Font", selection: $font) {
+            if !library.isAvailable(font) { Text("\(font.rawValue) (missing)").tag(font) }
+            Section("Same on every device") {
+                ForEach(LabelFont.bundled, id: \.self) { Text($0 == .latinModernRoman ? "Latin Modern Roman (LaTeX)" : $0.rawValue).tag($0) }
+            }
+            if !library.added.isEmpty { Section("Added to this device") { rows(library.added) } }
+            Section("Mac and iPad") { rows(LabelFonts.system) }
+            // A name from a file, such as a font of the system that is not in the list.
+            if library.isAvailable(font), !(LabelFont.bundled + library.added + LabelFonts.system).contains(font) { Text(font.rawValue).tag(font) }
+        }
+    }
+
+    private func rows(_ fonts: [LabelFont]) -> some View { ForEach(fonts, id: \.self) { Text($0.rawValue).tag($0) } }
 }

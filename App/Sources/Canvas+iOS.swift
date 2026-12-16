@@ -22,7 +22,8 @@
             view.backgroundColor = background
             view.accent = accent
             // Redraw when any of these changes.
-            _ = (model.session.drawing, model.editingID, model.selection, model.preview, model.tool, model.preferences.grid, model.data.errors, model.corners)
+            _ = (model.session.drawing, model.editingID, model.selection, model.preview, model.tool, model.preferences.grid, model.data.errors, model.corners,
+                 FontLibrary.shared.version)
             view.modelDidChange()
             view.setZoom(zoom)
         }

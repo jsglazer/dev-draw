@@ -101,9 +101,19 @@ struct DrawingFormatTests {
         #expect(text.fill == nil && text.stroke.color == nil && text.label.style == LabelStyle() && text.verticalAlignment == .top && text.padding == 0)
     }
 
+    @Test func anyFontNameIsKept() throws {
+        let file = Make.file(Make.box("a", "\"font\": \"Courier New\", \"text\": \"x\"") + ", " + Make.box("b", "\"font\": \"Not Here\""))
+        let result = DrawingReader.read(file), drawing = try #require(result.drawing)
+        #expect(result.issues.isEmpty && DrawingWriter.write(drawing) == DrawingWriter
+            .write(DrawingReader.read(DrawingWriter.write(drawing)).drawing ?? .blank))
+        #expect(String(decoding: DrawingWriter.write(drawing), as: UTF8.self).contains("\"font\": \"Not Here\""))
+        #expect(drawing.fonts == [LabelFont(rawValue: "Courier New")], "only labels with text count")
+        for name in ["", " Inter", ".SF", "a\nb", String(repeating: "a", count: 101)] { #expect(LabelFont(rawValue: name) == nil) }
+    }
+
     /// A value the app cannot use must not get lost when it saves the rest of the drawing.
     @Test func unusableOptionalValuesAreReportedAndKept() throws {
-        let fields = ##""rotation": "left", "fill": "red", "stroke": "#12", "radius": -1, "dash": "wavy", "font": "Arial", "fontSize": 1e999, "padding": null, "text": ["a", 5]"##
+        let fields = ##""rotation": "left", "fill": "red", "stroke": "#12", "radius": -1, "dash": "wavy", "font": ".Hidden", "fontSize": 1e999, "padding": null, "text": ["a", 5]"##
         let result = DrawingReader.read(Make.file(Make.box("a", fields)))
         #expect(result.issues.count == 9)
         #expect(result.issues.allSatisfy { $0.severity == .error && $0.objectID == "a" && $0.line == 1 })
@@ -266,7 +276,9 @@ struct FormatDocumentationTests {
         #expect(try choices("shape", "type") == ShapeKind.allCases.map(\.rawValue))
         for definition in ["shape", "connector"] {
             #expect(try choices(definition, "dash") == Dash.allCases.map(\.rawValue))
-            #expect(try choices(definition, "font") == LabelFont.allCases.map(\.rawValue))
+            let font = try property(definition, "font")
+            #expect(font["examples"]?.array?.compactMap(\.string) == LabelFont.bundled.map(\.rawValue))
+            #expect(font["maxLength"]?.double == Double(LabelFont.maxLength))
             #expect(try choices(definition, "align") == HorizontalAlignment.allCases.map(\.rawValue))
         }
         #expect(try choices("shape", "verticalAlign") == VerticalAlignment.allCases.map(\.rawValue))

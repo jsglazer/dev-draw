@@ -19,6 +19,7 @@ public final class DrawingRenderer {
         let text: String
         let style: LabelStyle
         let width: CGFloat
+        var fonts = DrawingFonts.generation
     }
 
     private static let paper = RGBA(red: 1, green: 1, blue: 1)

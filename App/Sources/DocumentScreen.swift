@@ -178,6 +178,9 @@ private struct DiskNotice: View {
                 }
             }
         }
+        if !model.missingFonts.isEmpty {
+            notice("Inter is shown instead of fonts that this device does not have: \(model.missingFonts.joined(separator: ", ")).", .info) { EmptyView() }
+        }
         switch model.message {
         case let .copySaved(url):
             notice("Your version was kept. The other one is in “\(url.lastPathComponent)”, in \(place(of: url)).", .success) {

@@ -81,7 +81,7 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 | `strokeWidth` | `1.5` | From 0 to 1000 |
 | `dash` | `"solid"` | `"solid"`, `"dashed"` or `"dotted"` |
 | `radius` | `0` | Corner radius of a rectangle, from 0 to 10000 |
-| `font` | `"Inter"` | `"Inter"`, `"STIX Two Text"` or `"JetBrains Mono"` |
+| `font` | `"Inter"` | The name of a font family. See Fonts |
 | `fontSize` | `14` | From 1 to 1000 |
 | `align` | `"center"` (`text`: `"left"`) | `"left"`, `"center"` or `"right"` |
 | `textColor` | `"#000000"` | Colour of the text and its equations |
@@ -91,6 +91,12 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 | `text` | none | See Text |
 
 A colour is `"#RRGGBB"`, or `"#RRGGBBAA"` to make it partly transparent: `"#3366CC80"` is half transparent. Fill, stroke and text each have their own.
+
+## Fonts
+
+These fonts come with DevDraw, so labels in them look the same on every device: `"Inter"`, `"STIX Two Text"`, `"JetBrains Mono"`, `"Latin Modern Roman"` (the font of LaTeX documents, which matches the equations), `"Latin Modern Sans"` and `"Latin Modern Mono"`.
+
+Any other name, such as `"Courier New"`, is looked up on the device. If it is not there, the label is shown in Inter and the name stays in the file. `devdraw check` warns about this.
 
 ## Paths
 

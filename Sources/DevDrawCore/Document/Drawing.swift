@@ -244,6 +244,9 @@ public extension Drawing {
     /// What a new file starts with.
     static let blank = Drawing(pages: [Page(id: "page-1", objects: [])])
 
+    /// The fonts of all labels that have text.
+    var fonts: Set<LabelFont> { Set(pages.flatMap(\.objects).map(\.label).filter { !$0.text.isEmpty }.map(\.style.font)) }
+
     func page(holding id: String) -> Page? { pages.first { $0.objects.contains { $0.id == id } } }
     func object(_ id: String) -> DrawingObject? { pages.lazy.flatMap(\.objects).first { $0.id == id } }
 

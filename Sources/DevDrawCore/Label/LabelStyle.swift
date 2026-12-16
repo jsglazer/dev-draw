@@ -1,8 +1,33 @@
-/// The fonts a drawing may use. Their files ship with the app, so a drawing looks the same on every device.
-public enum LabelFont: String, CaseIterable, Sendable {
-    case inter = "Inter"
-    case stixTwoText = "STIX Two Text"
-    case jetBrainsMono = "JetBrains Mono"
+import Foundation
+
+/// The name of a font family.
+///
+/// The files of some ship with the app, so a drawing that uses only those looks the same on every device. Any other font has to be on the device.
+public struct LabelFont: RawRepresentable, Hashable, Sendable {
+    public let rawValue: String
+
+    public static let maxLength = 100
+
+    /// Nil if the name cannot be that of a font. Whether the device has it is another question.
+    public init?(rawValue: String) {
+        // The system keeps names with a dot to itself.
+        guard !rawValue.isEmpty, rawValue.utf16.count <= Self.maxLength, !rawValue.hasPrefix("."),
+              rawValue.trimmingCharacters(in: .whitespacesAndNewlines) == rawValue,
+              !rawValue.unicodeScalars.contains(where: { $0.value < 0x20 }) else { return nil }
+        self.rawValue = rawValue
+    }
+
+    private init(bundled name: String) { rawValue = name }
+
+    public static let inter = LabelFont(bundled: "Inter")
+    public static let stixTwoText = LabelFont(bundled: "STIX Two Text")
+    public static let jetBrainsMono = LabelFont(bundled: "JetBrains Mono")
+    /// The font of LaTeX documents, which also matches the equations.
+    public static let latinModernRoman = LabelFont(bundled: "Latin Modern Roman")
+    public static let latinModernSans = LabelFont(bundled: "Latin Modern Sans")
+    public static let latinModernMono = LabelFont(bundled: "Latin Modern Mono")
+
+    public static let bundled = [inter, stixTwoText, jetBrainsMono, latinModernRoman, latinModernSans, latinModernMono]
 }
 
 /// An sRGB colour with components from 0 to 1.

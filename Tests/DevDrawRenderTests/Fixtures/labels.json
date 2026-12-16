@@ -23,5 +23,8 @@
   {"name": "mono", "source": ["Mono $x_i$ text -> != >="], "font": "JetBrains Mono", "size": 11, "alignment": "left"},
   {"name": "small", "source": ["Small text $\\sum x$ here wraps too"], "font": "Inter", "size": 8.5, "alignment": "left"},
   {"name": "large", "source": ["Large $\\sqrt{x}$ text"], "font": "Inter", "size": 36, "alignment": "left"},
-  {"name": "accents", "source": ["Café naïve Ångström façade Łódź"], "font": "STIX Two Text", "size": 14, "alignment": "left"}
+  {"name": "accents", "source": ["Café naïve Ångström façade Łódź"], "font": "STIX Two Text", "size": 14, "alignment": "left"},
+  {"name": "latex-roman", "source": ["# Theorem $x^2$", "The **estimator** $\\hat{\\beta}$ is *unbiased*, with `code` and (brackets) ﬁt."], "font": "Latin Modern Roman", "size": 14, "alignment": "left"},
+  {"name": "latex-sans", "source": ["A **sans** label with $\\frac{a}{b}$ and *slanted* words", "", "and another line"], "font": "Latin Modern Sans", "size": 11, "alignment": "center"},
+  {"name": "latex-mono", "source": ["reg y x, **robust** and *more*", "- item $x_1$"], "font": "Latin Modern Mono", "size": 36, "alignment": "left"}
 ]

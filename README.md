@@ -14,6 +14,7 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 - Objects snap to the grid and to the edges and centres of others, and guides show what they line up with.
 - Connectors stay attached when a shape moves, at a fixed point or at whichever side is nearest. They run straight, at right angles or curved, and can have bends and a label.
 - The inspector sets fill, line and text colours, each with its own transparency, and line width, dash, arrowheads, corner radius, font and alignment.
+- Fonts: Inter, STIX Two Text, JetBrains Mono and Latin Modern (the font of LaTeX) are in the app and look the same on every device. Labels can also use system fonts such as Courier New, and any font you have installed on the Mac or added on iPad and iPhone in the settings. A device without the font shows Inter and says so; the drawing keeps the name.
 - Copy Format (⌥⌘C) and Paste Format (⌥⌘V) give the looks of one object to others, also in another drawing.
 
 | | Mac | iPad |
@@ -88,7 +89,7 @@ The output's extension chooses PNG, PDF or SVG. `--transparent` leaves out the b
 1. Text and math proof on Mac and iPad (done)
 2. File format, undo, reloading after outside changes, command-line checker (done)
 3. Shapes, selection, snapping, connectors, export (done)
-4. Variables filled from data files, then page setup, units, polygons, format copying and shortcuts (this version)
+4. Variables filled from data files, then page setup, units, polygons, format copying, shortcuts and more fonts (this version)
 5. Equation library
 6. Ink, pages, reusable shapes and styles
 
@@ -114,7 +115,7 @@ xcodebuild test -project DevDraw.xcodeproj -scheme DevDraw-iOS -destination 'pla
 xcodebuild test -project DevDraw.xcodeproj -scheme DevDrawUITests-iOS -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
 ```
 
-Labels must come out the same everywhere. `Tests/DevDrawRenderTests/Fixtures/label-geometry.json` holds the expected position of every line and equation for 150 layouts, and macOS and iPadOS must both match it within 0.01 pt. After a deliberate change to the layout, record it again and review the difference:
+Labels must come out the same everywhere. `Tests/DevDrawRenderTests/Fixtures/label-geometry.json` holds the expected position of every line and equation for 168 layouts, and macOS and iPadOS must both match it within 0.01 pt. After a deliberate change to the layout, record it again and review the difference:
 
 ```sh
 DEVDRAW_RECORD_GEOMETRY=$PWD/Tests/DevDrawRenderTests/Fixtures/label-geometry.json swift test --filter matchesTheCommitted
@@ -136,7 +137,7 @@ DEVDRAW_RECORD_GEOMETRY=$PWD/Tests/DevDrawRenderTests/Fixtures/label-geometry.js
 
 - [SwaTex](https://github.com/PhraseHQ/SwaTex) typesets the equations.
 - [DevStyle](https://github.com/jsglazer/devstyle) styles the interface.
-- The fonts Inter, STIX Two Text and JetBrains Mono are bundled under the SIL Open Font License. Their license texts are in `Sources/DevDrawRender/Resources/Fonts`.
+- The fonts Inter, STIX Two Text and JetBrains Mono are bundled under the SIL Open Font License, and Latin Modern, by B. Jackowski and J. M. Nowacki, under the GUST Font License. Their license texts are in `Sources/DevDrawRender/Resources/Fonts`.
 
 ## License
 

@@ -299,7 +299,8 @@
             scroll.backgroundColor = model.page.paper == nil ? .white : background
             guard let canvas = scroll.documentView as? CanvasView else { return }
             // Redraw when any of these changes.
-            _ = (model.session.drawing, model.editingID, model.selection, model.preview, model.tool, model.preferences.grid, model.data.errors, model.corners)
+            _ = (model.session.drawing, model.editingID, model.selection, model.preview, model.tool, model.preferences.grid, model.data.errors, model.corners,
+                 FontLibrary.shared.version)
             canvas.accent = accent
             canvas.modelDidChange()
             if abs(scroll.magnification - zoom) > 0.001 { scroll.magnification = zoom }
