@@ -1,0 +1,179 @@
+import DevDrawCore
+import DevStyleKit
+import SwiftUI
+
+/// DevStyle (https://github.com/jsglazer/devstyle) styles the app's interface. It never changes the colours inside a drawing.
+@MainActor
+enum AppStyle {
+    static let store = DevStyleStore()
+}
+
+enum ZoomRange {
+    static let minimum: CGFloat = 0.25
+    static let maximum: CGFloat = 8
+
+    static func step(_ zoom: CGFloat, by factor: CGFloat) -> CGFloat { min(maximum, max(minimum, zoom * factor)) }
+}
+
+/// The content of a drawing's window: the page, the toolbar, and a notice when something needs the user's attention.
+struct DocumentScreen: View {
+    @Environment(\.dsTheme) private var theme
+    @Bindable var model: DocumentModel
+    /// Closes the drawing, on iPad and iPhone.
+    var onDone: () -> Void = {}
+    #if os(iOS)
+        @State private var showsSettings = false
+        private let canEdit = UIDevice.current.userInterfaceIdiom == .pad
+    #endif
+
+    var body: some View {
+        #if os(macOS)
+            content.frame(minWidth: 500, minHeight: 350).toolbar { zoomButtons }
+        #else
+            NavigationStack {
+                content
+                    .navigationTitle(model.host?.drawingName ?? "")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .sheet(isPresented: $showsSettings) { settings }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Done", action: onDone) }
+                        if canEdit { undoButtons }
+                        zoomButtons
+                        ToolbarItem(placement: .primaryAction) { Button("Style", systemImage: "paintpalette") { showsSettings = true } }
+                    }
+            }
+            .tint(theme.color("accent"))
+        #endif
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            DiskNotice(model: model)
+            Canvas(model: model, zoom: $model.zoom, background: theme.platformColor("bg")).ignoresSafeArea(.keyboard)
+            if model.pageCount > 1 {
+                Text("Showing page 1 of \(model.pageCount)").font(.callout).foregroundStyle(theme.color("muted")).padding(6)
+            }
+        }
+        .background(theme.color("bg"))
+    }
+
+    @ToolbarContentBuilder private var zoomButtons: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoom = ZoomRange.step(model.zoom, by: 0.8) }
+            Button { model.zoom = 1 } label: { Text(model.zoom, format: .percent.precision(.fractionLength(0))).monospacedDigit() }
+                .help("Zoom to 100%")
+            Button("Zoom In", systemImage: "plus.magnifyingglass") { model.zoom = ZoomRange.step(model.zoom, by: 1.25) }
+        }
+    }
+
+    #if os(iOS)
+        @ToolbarContentBuilder private var undoButtons: some ToolbarContent {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo).disabled(!model.session.canUndo)
+                Button("Redo", systemImage: "arrow.uturn.forward", action: model.redo).disabled(!model.session.canRedo)
+            }
+        }
+
+        private var settings: some View {
+            NavigationStack {
+                Form { DSStyleSettingsSection(store: AppStyle.store, appName: "DevDraw") }
+                    .navigationTitle("Style")
+                    .toolbar { Button("Done") { showsSettings = false } }
+            }
+        }
+    #endif
+}
+
+/// A strip above the page that says what happened to the file and offers the choices there are.
+private struct DiskNotice: View {
+    @Environment(\.dsTheme) private var theme
+    let model: DocumentModel
+
+    var body: some View {
+        switch model.session.problem {
+        case .conflict:
+            notice("The file was changed by someone else while you had unsaved changes. Nothing is saved until you choose.", .warning) {
+                Button("Use the Version on Disk", action: model.useDiskVersion).help("You can undo this")
+                Button("Keep Mine", action: model.keepMine).help("The version on disk is first saved as a separate copy")
+            }
+        case let .invalid(issues):
+            notice(
+                "The file was changed by someone else and cannot be read now. You still see the last good version.",
+                .warning,
+                detail: DrawingError.list(issues),
+            ) {
+                Button("Keep Mine", action: model.keepMine).help("The unreadable file is first saved as a separate copy")
+            }
+        case .missing:
+            notice("The file was deleted or moved. The drawing now exists only in this window.", .warning) {
+                Button("Save It Again") { model.host?.saveNow() }
+            }
+        case nil:
+            if !model.session.issues.isEmpty {
+                notice("Some values in the file could not be used. They are kept as they are.", .info, detail: DrawingError.list(model.session.issues)) {
+                    EmptyView()
+                }
+            }
+        }
+        switch model.message {
+        case let .copySaved(url):
+            notice("Your version was kept. The other one is in “\(url.lastPathComponent)”, in \(place(of: url)).", .success) {
+                #if os(macOS)
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                #endif
+                Button("OK", action: model.dismissMessage)
+            }
+        case let .copyFailed(reason):
+            notice("The version on disk could not be copied, so nothing was saved.", .error, detail: reason) { Button("OK", action: model.dismissMessage) }
+        case nil: EmptyView()
+        }
+    }
+
+    private func place(of url: URL) -> String {
+        url.deletingLastPathComponent().standardizedFileURL == URL.documentsDirectory.standardizedFileURL ? "DevDraw's own Documents folder" : "the same folder"
+    }
+
+    /// Named after the DevStyle colour of each.
+    private enum Kind: String {
+        case info, success, warning, error
+
+        var icon: String {
+            switch self {
+            case .info: "info.circle"
+            case .success: "checkmark.circle"
+            case .warning: "exclamationmark.triangle"
+            case .error: "xmark.octagon"
+            }
+        }
+    }
+
+    private func notice(_ text: String, _ kind: Kind, detail: String? = nil, @ViewBuilder buttons: () -> some View) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                message(text, kind, detail)
+                Spacer(minLength: 12)
+                buttons()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                message(text, kind, detail)
+                HStack(spacing: 12) { buttons() }
+            }
+        }
+        .buttonStyle(.bordered)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.color("panel"))
+        .overlay(alignment: .bottom) { theme.color("border").frame(height: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("disk-notice")
+    }
+
+    private func message(_ text: String, _ kind: Kind, _ detail: String?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label { Text(text) } icon: { Image(systemName: kind.icon).foregroundStyle(theme.color(kind.rawValue)) }
+                .foregroundStyle(theme.color("fg"))
+            if let detail { Text(detail).font(.callout).foregroundStyle(theme.color("muted")).textSelection(.enabled) }
+        }
+    }
+}

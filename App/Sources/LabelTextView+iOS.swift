@@ -6,6 +6,12 @@
     final class LabelTextView: UITextView {
         let editor: LabelEditor
         private let labelUndoManager = LabelUndoManager()
+        /// Takes over once everything typed into this label is undone.
+        var documentUndoManager: UndoManager? {
+            get { labelUndoManager.document }
+            set { labelUndoManager.document = newValue }
+        }
+
         /// Called when the user presses Escape on a hardware keyboard.
         var onFinish: () -> Void = {}
 

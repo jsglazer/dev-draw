@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "DevDrawCore", targets: ["DevDrawCore"]),
         .library(name: "DevDrawRender", targets: ["DevDrawRender"]),
+        .executable(name: "devdraw", targets: ["devdraw"]),
     ],
     dependencies: [
         // Pinned to an exact version on purpose: SwaTex is young and its layout numbers are in our fixtures.
@@ -27,6 +28,8 @@ let package = Package(
             dependencies: ["DevDrawCore", "DevDrawMath"],
             resources: [.copy("Resources/Fonts")],
         ),
+        // The command-line tool: argument handling only.
+        .executableTarget(name: "devdraw", dependencies: ["DevDrawRender"]),
         .testTarget(name: "DevDrawCoreTests", dependencies: ["DevDrawCore"]),
         .testTarget(name: "DevDrawMathTests", dependencies: ["DevDrawMath"]),
         .testTarget(
@@ -34,6 +37,7 @@ let package = Package(
             dependencies: ["DevDrawRender"],
             resources: [.copy("Fixtures")],
         ),
+        .testTarget(name: "DevDrawCommandTests", dependencies: [.target(name: "devdraw", condition: .when(platforms: [.macOS]))]),
     ],
     swiftLanguageModes: [.v6],
 )

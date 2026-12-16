@@ -1,4 +1,5 @@
 #if os(iOS)
+    import DevDrawCore
     import DevDrawRender
     import SwiftUI
     import UIKit
@@ -8,10 +9,10 @@
     /// The drawing view is as large as the window and redraws with the current pan and zoom, so it stays sharp without a huge backing store. The scroll
     /// view above it is transparent: it handles the gestures and carries the text view, which it scales along with the page.
     final class CanvasView: UIView, UIScrollViewDelegate {
-        private let scene: ProofScene
+        private let model: DocumentModel
         private let drawing: DrawingView
         private let scroll = UIScrollView()
-        private let content = UIView(frame: CGRect(origin: .zero, size: ProofScene.pageSize))
+        private let content = UIView()
         private(set) var textView: LabelTextView?
         private var fittedWidth: CGFloat = 0
         /// The page follows the width of the window until the user picks a zoom.
@@ -21,9 +22,9 @@
         /// iPhone is for viewing only.
         private let canEdit = UIDevice.current.userInterfaceIdiom == .pad
 
-        init(scene: ProofScene) {
-            self.scene = scene
-            drawing = DrawingView(scene: scene)
+        init(model: DocumentModel) {
+            self.model = model
+            drawing = DrawingView(model: model)
             super.init(frame: .zero)
             scroll.delegate = self
             scroll.minimumZoomScale = ZoomRange.minimum
@@ -31,10 +32,11 @@
             scroll.contentInsetAdjustmentBehavior = .never
             scroll.alwaysBounceVertical = true
             scroll.alwaysBounceHorizontal = true
-            scroll.contentSize = content.bounds.size
             scroll.addSubview(content)
             addSubview(drawing)
             addSubview(scroll)
+            model.isComposing = { [weak self] in self?.textView?.isComposing == true }
+            fitToPage()
             if canEdit { content.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(didTap))) }
             NotificationCenter.default.addObserver(
                 self, selector: #selector(keyboardWillChange), name: UIResponder.keyboardWillChangeFrameNotification, object: nil,
@@ -44,13 +46,26 @@
         @available(*, unavailable)
         required init?(coder _: NSCoder) { nil }
 
+        override var undoManager: UndoManager? { (model.host as? UIDocument)?.undoManager }
+
+        /// Makes the content as large as the page. Its own coordinates are those of the page, which may start left of or above zero.
+        private func fitToPage() {
+            let area = model.page.area
+            let bounds = CGRect(x: area.x, y: area.y, width: area.width, height: area.height)
+            guard bounds != content.bounds else { return }
+            let zoom = scroll.zoomScale
+            content.bounds = bounds
+            content.frame.origin = .zero
+            scroll.contentSize = CGSize(width: bounds.width * zoom, height: bounds.height * zoom)
+        }
+
         override func layoutSubviews() {
             super.layoutSubviews()
             drawing.frame = bounds
             scroll.frame = bounds
             if followsWidth, bounds.width > 0, bounds.width != fittedWidth {
                 fittedWidth = bounds.width
-                scroll.zoomScale = min(1.5, max(ZoomRange.minimum, bounds.width / ProofScene.pageSize.width))
+                scroll.zoomScale = min(1.5, max(ZoomRange.minimum, bounds.width / content.bounds.width))
                 settleZoom()
             }
             centerContent()
@@ -62,27 +77,28 @@
         @objc private func didTap(_ tap: UITapGestureRecognizer) { pageTapped(at: tap.location(in: content)) }
 
         func pageTapped(at point: CGPoint) {
-            let shape = scene.topShape(at: point)
-            if let shape, shape.id == scene.editingID { return }
+            let shape = model.topShape(at: point)
+            if let shape, shape.id == model.editingID { return }
             endEditing()
             guard let shape else { return }
             beginEditing(shape)
             guard let textView else { return }
             // Inside a rotated shape the text has turned away from the finger, so the cursor goes to the end.
-            let position = shape.degrees == 0 ? textView.closestPosition(to: content.convert(point, to: textView)) : textView.endOfDocument
+            let position = shape.rotation == 0 ? textView.closestPosition(to: content.convert(point, to: textView)) : textView.endOfDocument
             if let position { textView.selectedTextRange = textView.textRange(from: position, to: position) }
             // UIKit reports only changes, and the cursor of a new text view may already be where the tap was.
             textView.editor.viewSelectionDidChange()
             scrollToCursor()
         }
 
-        private func beginEditing(_ shape: ProofShape) {
-            guard let editor = try? LabelEditor(source: shape.text, style: shape.style, width: shape.textWidth) else { return }
+        private func beginEditing(_ shape: DrawingShape) {
+            guard let editor = try? LabelEditor(source: shape.label.text, style: shape.label.style, width: shape.textWidth) else { return }
             let view = LabelTextView(editor: editor, cursorColor: .systemBlue)
             view.onFinish = { [weak self] in self?.endEditing() }
+            view.documentUndoManager = undoManager
             editor.onChange = { [weak self] in self?.labelDidChange(shape) }
             textView = view
-            scene.beginEditing(shape.id)
+            model.beginEditing(shape.id)
             place(view, in: shape)
             content.addSubview(view)
             settleZoom()
@@ -93,7 +109,7 @@
         private func endEditing() {
             guard textView != nil else { return }
             removeTextView()
-            scene.endEditing()
+            model.endEditing()
             updateDrawing()
         }
 
@@ -104,17 +120,18 @@
             view?.removeFromSuperview()
         }
 
-        private func labelDidChange(_ shape: ProofShape) {
+        private func labelDidChange(_ shape: DrawingShape) {
             guard let textView else { return }
-            scene.setText(textView.editor.session.source, of: shape.id)
+            model.setText(textView.editor.session.source, of: shape.id)
             place(textView, in: shape)
             updateDrawing()
             scrollToCursor()
         }
 
-        private func place(_ view: LabelTextView, in shape: ProofShape) {
+        private func place(_ view: LabelTextView, in shape: DrawingShape) {
             let height = view.editor.geometry.height
-            view.frame = CGRect(origin: shape.textOrigin(height: height), size: CGSize(width: shape.textWidth, height: height))
+            let origin = shape.textOrigin(height: height)
+            view.frame = CGRect(origin: CGPoint(x: origin.x, y: origin.y), size: CGSize(width: shape.textWidth, height: height))
         }
 
         private func scrollToCursor() {
@@ -136,9 +153,11 @@
 
         // MARK: Pan and zoom
 
-        func sceneDidChange() {
-            // Reset removes the shape's edits while its text view may still be open.
-            if scene.editingID == nil, textView != nil { removeTextView() }
+        func modelDidChange() {
+            // Undo, or a new version of the file, can end editing.
+            if model.editingID == nil, textView != nil { removeTextView() }
+            fitToPage()
+            centerContent()
             updateDrawing()
         }
 
@@ -179,20 +198,20 @@
         private func updateDrawing() {
             drawing.origin = content.convert(CGPoint.zero, to: drawing)
             drawing.zoom = scroll.zoomScale
-            drawing.editingOverflows = textView?.editor.geometry.overflowingEquations.isEmpty == false
+            drawing.editedLabel = editedLabel(model.editingID, textView)
             drawing.setNeedsDisplay()
         }
     }
 
     private final class DrawingView: UIView {
-        private let scene: ProofScene
-        private let renderer = SceneRenderer()
+        private let model: DocumentModel
+        private let renderer = DrawingRenderer()
         var origin = CGPoint.zero
         var zoom: CGFloat = 1
-        var editingOverflows = false
+        var editedLabel: DrawingRenderer.EditedLabel?
 
-        init(scene: ProofScene) {
-            self.scene = scene
+        init(model: DocumentModel) {
+            self.model = model
             super.init(frame: .zero)
             isOpaque = false
             contentMode = .redraw
@@ -205,17 +224,17 @@
             guard let context = UIGraphicsGetCurrentContext() else { return }
             context.translateBy(x: origin.x, y: origin.y)
             context.scaleBy(x: zoom, y: zoom)
-            renderer.draw(scene, in: context, editingOverflows: editingOverflows)
+            renderer.draw(model.page, editing: editedLabel, in: context)
         }
     }
 
     struct Canvas: UIViewRepresentable {
-        let scene: ProofScene
+        let model: DocumentModel
         @Binding var zoom: CGFloat
         let background: UIColor
 
         func makeUIView(context _: Context) -> CanvasView {
-            let view = CanvasView(scene: scene)
+            let view = CanvasView(model: model)
             view.onZoom = { new in
                 // Zooming can end while SwiftUI is updating, when it does not accept changes.
                 Task { @MainActor in if abs(zoom - new) > 0.001 { zoom = new } }
@@ -225,8 +244,8 @@
 
         func updateUIView(_ view: CanvasView, context _: Context) {
             view.backgroundColor = background
-            _ = (scene.shapes, scene.editingID) // Redraw when either changes.
-            view.sceneDidChange()
+            _ = (model.session.drawing, model.editingID) // Redraw when either changes.
+            view.modelDidChange()
             view.setZoom(zoom)
         }
     }

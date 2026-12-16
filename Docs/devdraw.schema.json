@@ -1,0 +1,419 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DevDraw drawing",
+  "description": "The .devdraw file format, version 1. FORMAT.md explains it. Unknown fields are allowed everywhere and are kept. The schema cannot express that IDs must be unique and that connectors must name a shape on their page: run `devdraw check` for those.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "pages"
+  ],
+  "properties": {
+    "format": {
+      "const": "devdraw"
+    },
+    "version": {
+      "const": 1
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/page"
+      }
+    }
+  },
+  "$defs": {
+    "page": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "description": "Used nowhere else in the file.",
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "objects": {
+          "description": "From back to front.",
+          "type": "array",
+          "items": {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "connector"
+                }
+              }
+            },
+            "then": {
+              "$ref": "#/$defs/connector"
+            },
+            "else": {
+              "$ref": "#/$defs/shape"
+            }
+          },
+          "default": []
+        }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "id": {
+          "description": "Used nowhere else in the file.",
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "rectangle",
+            "ellipse",
+            "diamond",
+            "triangle",
+            "parallelogram",
+            "cylinder",
+            "text"
+          ]
+        },
+        "x": {
+          "description": "Left edge before rotation.",
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "y": {
+          "description": "Top edge before rotation. y points down.",
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 100000
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 100000
+        },
+        "rotation": {
+          "description": "Degrees clockwise about the centre.",
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360,
+          "default": 0
+        },
+        "fill": {
+          "description": "Colour of the inside, or \"none\".",
+          "default": "#FFFFFF",
+          "anyOf": [
+            {
+              "const": "none"
+            },
+            {
+              "$ref": "#/$defs/color"
+            }
+          ]
+        },
+        "stroke": {
+          "description": "Colour of the line, or \"none\".",
+          "default": "#596678",
+          "anyOf": [
+            {
+              "const": "none"
+            },
+            {
+              "$ref": "#/$defs/color"
+            }
+          ]
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 1.5
+        },
+        "dash": {
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ],
+          "default": "solid"
+        },
+        "radius": {
+          "description": "Corner radius of a rectangle.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 0
+        },
+        "font": {
+          "enum": [
+            "Inter",
+            "STIX Two Text",
+            "JetBrains Mono"
+          ],
+          "default": "Inter"
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 14
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "default": "center"
+        },
+        "textColor": {
+          "$ref": "#/$defs/color",
+          "default": "#000000"
+        },
+        "verticalAlign": {
+          "enum": [
+            "top",
+            "middle",
+            "bottom"
+          ],
+          "default": "middle"
+        },
+        "padding": {
+          "description": "Space between the frame and the text.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 10
+        },
+        "text": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "textShape": {
+      "description": "Defaults that differ for shapes of type \"text\".",
+      "properties": {
+        "fill": {
+          "default": "none"
+        },
+        "stroke": {
+          "default": "none"
+        },
+        "align": {
+          "default": "left"
+        },
+        "verticalAlign": {
+          "default": "top"
+        },
+        "padding": {
+          "default": 0
+        }
+      }
+    },
+    "connector": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "id": {
+          "description": "Used nowhere else in the file.",
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "connector"
+        },
+        "from": {
+          "$ref": "#/$defs/end"
+        },
+        "to": {
+          "$ref": "#/$defs/end"
+        },
+        "points": {
+          "description": "Bend points between the two ends.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          },
+          "default": []
+        },
+        "stroke": {
+          "description": "Colour of the line, or \"none\".",
+          "default": "#596678",
+          "anyOf": [
+            {
+              "const": "none"
+            },
+            {
+              "$ref": "#/$defs/color"
+            }
+          ]
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 1.5
+        },
+        "dash": {
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ],
+          "default": "solid"
+        },
+        "startArrow": {
+          "enum": [
+            "none",
+            "arrow"
+          ],
+          "default": "none"
+        },
+        "endArrow": {
+          "enum": [
+            "none",
+            "arrow"
+          ],
+          "default": "arrow"
+        },
+        "font": {
+          "enum": [
+            "Inter",
+            "STIX Two Text",
+            "JetBrains Mono"
+          ],
+          "default": "Inter"
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 14
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "default": "center"
+        },
+        "textColor": {
+          "$ref": "#/$defs/color",
+          "default": "#000000"
+        },
+        "text": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "end": {
+      "description": "Attached to a shape, or at a point of its own.",
+      "type": "object",
+      "properties": {
+        "shape": {
+          "description": "ID of a shape on the same page.",
+          "type": "string"
+        },
+        "at": {
+          "description": "A fixed place on the shape, from [0, 0] at the top left to [1, 1] at the bottom right. Without it, the end goes to the nearest side.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "point": {
+          "$ref": "#/$defs/point"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "shape"
+          ],
+          "not": {
+            "required": [
+              "point"
+            ]
+          }
+        },
+        {
+          "required": [
+            "point"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "shape"
+                ]
+              },
+              {
+                "required": [
+                  "at"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "point": {
+      "description": "[x, y]",
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -100000,
+        "maximum": 100000
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+    },
+    "text": {
+      "description": "Markdown with LaTeX in $…$ or $$…$$. One string for one line, or a list with one string per line. Write every backslash twice.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+          }
+        }
+      ]
+    }
+  }
+}

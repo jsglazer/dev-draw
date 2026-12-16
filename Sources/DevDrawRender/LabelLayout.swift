@@ -12,10 +12,12 @@ import Foundation
 public final class LabelLayout {
     public let composed: ComposedLabel
     public let geometry: LabelGeometry
+    private let style: LabelStyle
     private let system: LabelTextSystem
 
     public init(_ composed: ComposedLabel, style: LabelStyle, width: CGFloat) {
         self.composed = composed
+        self.style = style
         system = LabelTextSystem(width: width)
         let text = LabelTextBuilder(style: style).attributedString(for: composed)
         let contentStorage = system.contentStorage
@@ -42,6 +44,34 @@ public final class LabelLayout {
             let frame = fragment.layoutFragmentFrame
             fragment.draw(at: CGPoint(x: origin.x + frame.minX, y: origin.y + frame.minY), in: context)
         }
+    }
+
+    /// The LaTeX of the equation that stands at a position of the displayed text.
+    func latex(at position: Int) -> String? {
+        for piece in composed.pieces where piece.display.contains(position) {
+            if case let .equation(index) = piece.content { return composed.label.equations[index].latex }
+        }
+        return nil
+    }
+
+    /// Characters that the bundled fonts lack, each once, in order of appearance. The system draws them with a font of its own.
+    func missingCharacters() -> [Character] {
+        // The text storage has already swapped in other fonts where one was needed, so this looks at the text as it was meant.
+        let text = LabelTextBuilder(style: style).attributedString(for: composed)
+        var found: [Character] = []
+        text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { font, range, _ in
+            guard let font = font as? PlatformFont else { return }
+            for character in (text.string as NSString).substring(with: range) where !found.contains(character) {
+                // The tab, the line break and the place of an equation have no glyph, and need none. Nor do invisible characters.
+                let needsGlyph = character.unicodeScalars.contains {
+                    ![0x09, 0x0A, UInt32(ComposedLabel.attachment)].contains($0.value) && !$0.properties.isDefaultIgnorableCodePoint
+                }
+                let units = character.unicodeScalars.filter { !$0.properties.isDefaultIgnorableCodePoint }.flatMap { Array(String($0).utf16) }
+                var glyphs = [CGGlyph](repeating: 0, count: units.count)
+                if needsGlyph, !CTFontGetGlyphsForCharacters(font as CTFont, units, &glyphs, units.count) { found.append(character) }
+            }
+        }
+        return found
     }
 
     /// Glyphs that share a font, with their positions on the page.

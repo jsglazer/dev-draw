@@ -121,18 +121,28 @@ extension LabelEditor: NSTextStorageDelegate {
     }
 }
 
-/// Undo for one label's text. The text view's own undo works on the displayed text, which is rebuilt after every edit, so it is switched off.
+/// What the renderer has to know about the label that `view` is showing.
+@MainActor
+func editedLabel(_ shapeID: DrawingShape.ID?, _ view: LabelTextView?) -> DrawingRenderer.EditedLabel? {
+    guard let shapeID, let view else { return nil }
+    return .init(shapeID: shapeID, hasWideEquation: !view.editor.geometry.overflowingEquations.isEmpty)
+}
+
+/// Undo while a label is open: first what was typed there, step by step, then the changes to the drawing before that.
+///
+/// The text view's own undo works on the displayed text, which is rebuilt after every edit, so it is switched off.
 @MainActor
 final class LabelUndoManager: UndoManager {
     weak var editor: LabelEditor?
+    weak var document: UndoManager?
 
     override init() {
         super.init()
         disableUndoRegistration()
     }
 
-    override var canUndo: Bool { editor?.session.canUndo ?? false }
-    override var canRedo: Bool { editor?.session.canRedo ?? false }
-    override func undo() { editor?.undo() }
-    override func redo() { editor?.redo() }
+    override var canUndo: Bool { editor?.session.canUndo == true || document?.canUndo == true }
+    override var canRedo: Bool { editor?.session.canRedo == true || document?.canRedo == true }
+    override func undo() { if editor?.session.canUndo == true { editor?.undo() } else { document?.undo() } }
+    override func redo() { if editor?.session.canRedo == true { editor?.redo() } else { document?.redo() } }
 }

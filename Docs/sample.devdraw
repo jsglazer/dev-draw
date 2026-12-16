@@ -1,0 +1,44 @@
+{
+  "format": "devdraw",
+  "version": 1,
+  "pages": [
+    {
+      "id": "page-1",
+      "name": "Sample",
+      "objects": [
+        {"id": "intro", "type": "text", "x": 50, "y": 40, "width": 500, "height": 100, "fontSize": 15, "text": [
+          "# Text and math test",
+          "Click or tap a label to edit it. An equation such as $e^{i\\pi} + 1 = 0$ shows its **LaTeX** while the cursor is in it, and the `**` around bold words show only in the paragraph you are in."
+        ]},
+        {"id": "ols", "type": "rectangle", "x": 40, "y": 170, "width": 330, "height": 190, "fill": "#E3F0FF", "radius": 8, "align": "left", "text": [
+          "## OLS estimator",
+          "For $y = X\\beta + u$ with $\\mathbb{E}[u \\mid X] = 0$, the estimator",
+          "$$\\hat{\\beta} = (X'X)^{-1}X'y$$",
+          "is **unbiased**."
+        ]},
+        {"id": "list", "type": "rectangle", "x": 420, "y": 170, "width": 290, "height": 190, "fill": "#FFF5D1", "radius": 8, "fontSize": 15, "align": "left", "text": [
+          "Steps:",
+          "1. Compute $\\bar{x} = \\frac{1}{n}\\sum_{i=1}^{n} x_i$",
+          "2. Subtract it",
+          "  - keep $n - 1$ *degrees of freedom*",
+          "  - never divide by $0$"
+        ]},
+        {"id": "ellipse", "type": "ellipse", "x": 760, "y": 170, "width": 260, "height": 190, "fill": "#E6F7E6", "fontSize": 16, "padding": 40, "text": [
+          "Centred text with $\\sigma^2$ and",
+          "$$\\int_0^1 f(x)\\,dx$$"
+        ]},
+        {"id": "rotated", "type": "rectangle", "x": 60, "y": 430, "width": 270, "height": 90, "rotation": -15, "fill": "#FFF5D1", "radius": 8, "fontSize": 15, "text": "Rotated label with $\\frac{\\partial L}{\\partial \\lambda} = 0$. It turns upright while you edit it."},
+        {"id": "stix", "type": "rectangle", "x": 400, "y": 390, "width": 300, "height": 120, "radius": 8, "font": "STIX Two Text", "fontSize": 18, "align": "left", "text": "Serif text in *STIX Two* with $\\sqrt{x^2 + y^2}$ and [a link](https://example.com)."},
+        {"id": "wide", "type": "rectangle", "x": 780, "y": 400, "width": 150, "height": 90, "radius": 8, "text": "Too wide: $a_1 + a_2 + a_3 + a_4 + a_5 + a_6$"},
+        {"id": "bad", "type": "rectangle", "x": 400, "y": 540, "width": 300, "height": 80, "fill": "#E3F0FF", "radius": 8, "align": "left", "text": "A broken equation, $\\frac{a}{b$, keeps its source. It costs $100, not $200."},
+        {"id": "matrix", "type": "rectangle", "x": 730, "y": 540, "width": 330, "height": 130, "radius": 8, "fontSize": 15, "text": [
+          "Matrix $\\begin{pmatrix} 1 & \\rho \\\\ \\rho & 1 \\end{pmatrix}$ inline, then",
+          "$$\\left\\{ x \\middle| x^2 \\le \\tfrac{1}{2} \\right\\}$$"
+        ]},
+        {"id": "empty", "type": "rectangle", "x": 60, "y": 600, "width": 270, "height": 120, "radius": 8, "fontSize": 16},
+        {"id": "ols-to-list", "type": "connector", "from": {"shape": "ols"}, "to": {"shape": "list"}},
+        {"id": "list-to-ellipse", "type": "connector", "from": {"shape": "list"}, "to": {"shape": "ellipse"}, "dash": "dashed"}
+      ]
+    }
+  ]
+}

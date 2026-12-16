@@ -79,6 +79,14 @@ public struct LabelTextBuilder {
         MathTypesetter.canTypeset(equation.latex, isDisplay: equation.isDisplay)
     }
 
+    /// Why an equation cannot be typeset, or nil if it can.
+    static func problem(with equation: Equation) -> String? {
+        do {
+            _ = try MathTypesetter.layout(equation.latex, isDisplay: equation.isDisplay, color: MathColor(red: 0, green: 0, blue: 0, alpha: 1))
+            return nil
+        } catch { return error.message }
+    }
+
     public func attributedString(for composed: ComposedLabel) -> NSAttributedString {
         let result = NSMutableAttributedString(string: composed.text)
         for paragraph in composed.paragraphs where !paragraph.display.isEmpty {

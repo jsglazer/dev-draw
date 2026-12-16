@@ -1,0 +1,116 @@
+/// Turns a drawing into the contents of its file.
+///
+/// The same drawing always gives the same bytes: fields have a fixed order, values that equal their default are left out, and each object starts on a
+/// line of its own. So changing one object changes only the lines of that object.
+public enum DrawingWriter {
+    public static func write(_ drawing: Drawing) -> [UInt8] {
+        var fields = FieldWriter()
+        fields.add("format", .string(DrawingReader.formatName))
+        fields.add("version", .number(String(DrawingReader.formatVersion)))
+        fields.add(extra: drawing.extra)
+        var out = "{\n"
+        for member in fields.members { out += "  " + member.compactText + ",\n" }
+        out += "  \"pages\": [\n"
+        out += drawing.pages.map(text).joined(separator: ",\n")
+        out += "\n  ]\n}\n"
+        return Array(out.utf8)
+    }
+
+    private static func text(_ page: Page) -> String {
+        var fields = FieldWriter()
+        fields.add("id", .string(page.id))
+        if let name = page.name { fields.add("name", .string(name)) }
+        fields.add(extra: page.extra)
+        var out = "    {\n"
+        for member in fields.members { out += "      " + member.compactText + ",\n" }
+        guard !page.objects.isEmpty else { return out + "      \"objects\": []\n    }" }
+        out += "      \"objects\": [\n"
+        out += page.objects.map(text).joined(separator: ",\n")
+        return out + "\n      ]\n    }"
+    }
+
+    /// One line for the object, and one more for each line of its text if it has several.
+    private static func text(_ object: DrawingObject) -> String {
+        let members = switch object {
+        case let .shape(shape): members(of: shape)
+        case let .connector(connector): members(of: connector)
+        }
+        let indent = "        "
+        let lines = object.label.text.split(separator: "\n", omittingEmptySubsequences: false)
+        let head = indent + "{" + members.map(\.compactText).joined(separator: ", ")
+        guard !object.label.text.isEmpty else { return head + "}" }
+        guard lines.count > 1 else { return head + ", \"text\": " + JSONValue.quoted(object.label.text) + "}" }
+        let quoted = lines.map { indent + "  " + JSONValue.quoted(String($0)) }
+        return head + ", \"text\": [\n" + quoted.joined(separator: ",\n") + "\n" + indent + "]}"
+    }
+
+    // MARK: Fields, in file order. The text comes last, after unknown fields.
+
+    private static func members(of shape: DrawingShape) -> [JSONMember] {
+        let standard = DrawingShape(id: shape.id, kind: shape.kind, x: 0, y: 0, width: 0, height: 0)
+        var fields = FieldWriter()
+        fields.add("id", .string(shape.id))
+        fields.add("type", .string(shape.kind.rawValue))
+        fields.add("x", shape.x)
+        fields.add("y", shape.y)
+        fields.add("width", shape.width)
+        fields.add("height", shape.height)
+        fields.add("rotation", shape.rotation, unless: standard.rotation)
+        fields.addPaint("fill", shape.fill, unless: standard.fill)
+        add(shape.stroke, unless: standard.stroke, to: &fields)
+        fields.add("radius", shape.radius, unless: standard.radius)
+        add(shape.label.style, unless: standard.label.style, to: &fields)
+        fields.add("verticalAlign", shape.verticalAlignment, unless: standard.verticalAlignment)
+        fields.add("padding", shape.padding, unless: standard.padding)
+        fields.add(extra: shape.extra.filter { shape.label.text.isEmpty || $0.key != "text" })
+        return fields.members
+    }
+
+    private static func members(of connector: Connector) -> [JSONMember] {
+        let standard = Connector(id: connector.id, from: connector.from, to: connector.to)
+        var fields = FieldWriter()
+        fields.add("id", .string(connector.id))
+        fields.add("type", .string(Connector.typeName))
+        fields.add("from", value(of: connector.from))
+        fields.add("to", value(of: connector.to))
+        if !connector.points.isEmpty { fields.add("points", .array(connector.points.map { value(of: $0) })) }
+        add(connector.stroke, unless: standard.stroke, to: &fields)
+        fields.add("startArrow", connector.startArrow, unless: standard.startArrow)
+        fields.add("endArrow", connector.endArrow, unless: standard.endArrow)
+        add(connector.label.style, unless: standard.label.style, to: &fields)
+        fields.add(extra: connector.extra.filter { connector.label.text.isEmpty || $0.key != "text" })
+        return fields.members
+    }
+
+    private static func add(_ stroke: Stroke, unless standard: Stroke, to fields: inout FieldWriter) {
+        fields.addPaint("stroke", stroke.color, unless: standard.color)
+        fields.add("strokeWidth", stroke.width, unless: standard.width)
+        fields.add("dash", stroke.dash, unless: standard.dash)
+    }
+
+    private static func add(_ style: LabelStyle, unless standard: LabelStyle, to fields: inout FieldWriter) {
+        fields.add("font", style.font, unless: standard.font)
+        fields.add("fontSize", style.size, unless: standard.size)
+        fields.add("align", style.alignment, unless: standard.alignment)
+        fields.addPaint("textColor", style.color, unless: standard.color)
+    }
+
+    private static func value(of end: ConnectorEnd) -> JSONValue {
+        var fields = FieldWriter()
+        switch end.place {
+        case let .nearestSide(shape):
+            fields.add("shape", .string(shape))
+        case let .fixed(shape, at):
+            fields.add("shape", .string(shape))
+            fields.add("at", value(of: at, digits: Precision.fractions))
+        case let .free(point):
+            fields.add("point", value(of: point))
+        }
+        fields.add(extra: end.extra)
+        return .object(fields.members)
+    }
+
+    private static func value(of point: DrawingPoint, digits: Int = Precision.points) -> JSONValue {
+        .array([.number(Precision.text(point.x, digits)), .number(Precision.text(point.y, digits))])
+    }
+}

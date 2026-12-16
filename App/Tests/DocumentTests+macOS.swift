@@ -1,0 +1,204 @@
+#if os(macOS)
+    import AppKit
+    @testable import DevDraw
+    import DevDrawCore
+    import Testing
+
+    /// Real documents on real files in a temporary folder, changed from outside without file coordination, the way Claude Code does it.
+    @MainActor
+    @Suite(.serialized)
+    struct DocumentTests {
+        private let folder: TemporaryFolder
+        private let url: URL
+        private let document: DrawingDocument
+        private let model: DocumentModel
+
+        init() async throws {
+            folder = try TemporaryFolder()
+            url = folder.url.appending(path: "drawing.devdraw")
+            try DrawingText.file("start").write(to: url)
+            document = try DrawingDocument(contentsOf: url, ofType: "com.jsglazer.dev-draw.drawing")
+            NSDocumentController.shared.addDocument(document)
+            model = try #require(document.model)
+            document.makeWindowControllers()
+            // Opening ends with a look at the file. Without this pause, that look could find a change that the app would otherwise have missed.
+            try await Task.sleep(for: .milliseconds(300))
+        }
+
+        private var text: String? { model.shape("a")?.text }
+        private var onDisk: String { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
+
+        private func save(_ operation: NSDocument.SaveOperationType = .saveOperation, to target: URL? = nil) async -> (any Error)? {
+            await withCheckedContinuation { continuation in
+                document.save(to: target ?? url, ofType: "com.jsglazer.dev-draw.drawing", for: operation) { continuation.resume(returning: $0) }
+            }
+        }
+
+        private func autosave() async -> (any Error)? {
+            await withCheckedContinuation { continuation in
+                document.autosave(withImplicitCancellability: true) { continuation.resume(returning: $0) }
+            }
+        }
+
+        private func finish() {
+            document.updateChangeCount(.changeCleared)
+            document.close()
+        }
+
+        @Test func editsAreAutosavedInTheFixedFormat() async {
+            defer { finish() }
+            model.setText("mine", of: "a")
+            #expect(document.isDocumentEdited && document.hasUnautosavedChanges)
+            #expect(await autosave() == nil)
+            #expect(onDisk
+                .contains("\n        {\"id\": \"a\", \"type\": \"rectangle\", \"x\": 100, \"y\": 100, \"width\": 200, \"height\": 80, \"text\": \"mine\"},\n"))
+            #expect(!document.isDocumentEdited)
+            #expect(folder.names == ["drawing.devdraw"])
+            model.undo()
+            #expect(text == "start" && document.isDocumentEdited)
+        }
+
+        @Test func anOutsideChangeIsLoadedByItself() async throws {
+            defer { finish() }
+            try DrawingText.file("written in place").write(to: url)
+            #expect(await eventually { text == "written in place" })
+            try DrawingText.file("replaced").write(to: url, options: .atomic)
+            #expect(await eventually { text == "replaced" })
+            try DrawingText.file("replaced again").write(to: url, options: .atomic)
+            #expect(await eventually { text == "replaced again" })
+            #expect(!document.isDocumentEdited)
+            model.undo()
+            #expect(text == "replaced")
+            // The app can still save over what it has read.
+            #expect(await save() == nil)
+            #expect(onDisk.contains("\"replaced\""))
+        }
+
+        @Test func anOutsideChangeWithUnsavedEditsAsks() async throws {
+            defer { finish() }
+            model.setText("mine", of: "a")
+            try DrawingText.file("theirs").write(to: url, options: .atomic)
+            #expect(await eventually { model.session.problem == .conflict })
+            #expect(await autosave() != nil)
+            #expect(await save() != nil)
+            #expect(onDisk.contains("theirs") && text == "mine")
+            model.useDiskVersion()
+            #expect(text == "theirs" && !document.isDocumentEdited)
+            model.undo()
+            #expect(text == "mine")
+        }
+
+        @Test func savingBeforeTheChangeWasNoticedIsRefused() async throws {
+            defer { finish() }
+            model.setText("mine", of: "a")
+            try DrawingText.file("theirs").write(to: url, options: .atomic)
+            #expect(await save() != nil)
+            #expect(onDisk.contains("theirs") && text == "mine")
+            #expect(await eventually { model.session.problem == .conflict })
+        }
+
+        /// The comparison with the version on disk must happen inside the coordinated write.
+        @Test func aSaveWaitsForOthersAndThenChecks() async {
+            defer { finish() }
+            await holdThenChange(url, to: DrawingText.file("theirs"))
+            model.setText("mine", of: "a")
+            #expect(await save() != nil)
+            #expect(onDisk.contains("theirs") && text == "mine")
+            #expect(await eventually { model.session.problem == .conflict })
+        }
+
+        @Test func keepMineSavesACopyFirst() async throws {
+            defer { finish() }
+            model.setText("mine", of: "a")
+            let theirs = DrawingText.file("theirs")
+            try theirs.write(to: url, options: .atomic)
+            #expect(await eventually { model.session.problem == .conflict })
+            model.keepMine()
+            #expect(await eventually { onDisk.contains("mine") })
+            let copy = try #require(folder.names.first { $0.hasPrefix("drawing (conflict ") })
+            #expect(try Data(contentsOf: folder.url.appending(path: copy)) == theirs)
+            #expect(model.message == .copySaved(folder.url.appending(path: copy)))
+            #expect(await eventually { !document.isDocumentEdited })
+        }
+
+        @Test func anInvalidFileLeavesTheDrawingOpen() async throws {
+            defer { finish() }
+            try DrawingText.file("$\\beta$").write(to: url) // a single backslash in the file
+            #expect(await eventually { if case .invalid = model.session.problem { true } else { false } })
+            #expect(text == "start")
+            try DrawingText.file("$\\\\beta$").write(to: url)
+            #expect(await eventually { text == "$\\beta$" })
+            #expect(model.session.problem == nil)
+        }
+
+        @Test func aDeletedFileIsReportedAndCanBeSavedAgain() async throws {
+            defer { finish() }
+            try FileManager.default.removeItem(at: url)
+            #expect(await eventually { model.session.problem == .missing })
+            #expect(await autosave() != nil)
+            #expect(folder.names == [] && text == "start")
+            model.host?.saveNow()
+            #expect(await eventually { onDisk.contains("start") })
+            #expect(model.session.problem == nil)
+        }
+
+        @Test func aRenamedFileIsFollowed() async {
+            defer { finish() }
+            let renamed = folder.url.appending(path: "renamed.devdraw")
+            var error: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forMoving, writingItemAt: renamed, options: .forReplacing, error: &error) { old, new in
+                try? FileManager.default.moveItem(at: old, to: new)
+            }
+            #expect(error == nil)
+            #expect(await eventually { document.fileURL?.lastPathComponent == "renamed.devdraw" })
+            #expect(model.session.problem == nil)
+            model.setText("mine", of: "a")
+            let failure = await autosave()
+            #expect(failure == nil, "\(String(describing: failure as NSError?))")
+            #expect(folder.names == ["renamed.devdraw"])
+        }
+
+        @Test func anOpenLabelSurvivesChangesElsewhere() async throws {
+            defer { finish() }
+            model.beginEditing("b")
+            try DrawingText.file("theirs").write(to: url, options: .atomic)
+            #expect(await eventually { text == "theirs" })
+            #expect(model.editingID == "b")
+            try Data(String(decoding: DrawingText.file("theirs"), as: UTF8.self).replacing("other", with: "changed").utf8).write(to: url)
+            #expect(await eventually { model.shape("b")?.text == "changed" })
+            #expect(model.editingID == nil)
+        }
+
+        /// What AppKit does for Revert Changes and for File > Revert To.
+        @Test func revertingIsOneUndoStep() throws {
+            defer { finish() }
+            model.setText("mine", of: "a")
+            try document.revert(toContentsOf: url, ofType: "com.jsglazer.dev-draw.drawing")
+            #expect(text == "start" && !document.isDocumentEdited)
+            model.undo()
+            #expect(text == "mine" && document.isDocumentEdited)
+        }
+
+        @Test func aNewDrawingIsSavedToTheChosenFile() async throws {
+            defer { finish() }
+            let new = try DrawingDocument(type: "com.jsglazer.dev-draw.drawing")
+            let target = folder.url.appending(path: "new.devdraw")
+            #expect(!new.isDocumentEdited)
+            let error = await withCheckedContinuation { continuation in
+                new.save(to: target, ofType: "com.jsglazer.dev-draw.drawing", for: .saveAsOperation) { continuation.resume(returning: $0) }
+            }
+            #expect(error == nil && new.fileURL?.lastPathComponent == "new.devdraw")
+            let sample = try #require(Bundle.main.url(forResource: "sample", withExtension: "devdraw"))
+            #expect(try Data(contentsOf: target) == Data(contentsOf: sample))
+            new.close()
+        }
+
+        @Test func aDamagedFileSaysWhatIsWrong() throws {
+            defer { finish() }
+            let bad = folder.url.appending(path: "bad.devdraw")
+            try DrawingText.file("$\\frac{a}{b}$").write(to: bad)
+            let error = #expect(throws: (any Error).self) { try DrawingDocument(contentsOf: bad, ofType: "com.jsglazer.dev-draw.drawing") }
+            #expect((error as? DrawingError)?.recoverySuggestion?.contains("write \\\\frac") == true)
+        }
+    }
+#endif

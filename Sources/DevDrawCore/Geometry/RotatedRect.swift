@@ -12,6 +12,16 @@ public struct RotatedRect: Equatable, Sendable {
         self.degrees = degrees
     }
 
+    /// A place given as fractions of the width and height, after turning.
+    public func point(atX fractionX: Double, y fractionY: Double) -> DrawingPoint {
+        let angle = degrees * .pi / 180
+        let dx = (fractionX - 0.5) * width
+        let dy = (fractionY - 0.5) * height
+        return DrawingPoint(x: x + width / 2 + dx * cos(angle) - dy * sin(angle), y: y + height / 2 + dx * sin(angle) + dy * cos(angle))
+    }
+
+    var corners: [DrawingPoint] { [(0, 0), (1, 0), (1, 1), (0, 1)].map { point(atX: $0.0, y: $0.1) } }
+
     public func contains(x pointX: Double, y pointY: Double) -> Bool {
         let angle = -degrees * .pi / 180
         let dx = pointX - (x + width / 2)

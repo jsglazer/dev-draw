@@ -8,32 +8,33 @@
     @MainActor
     @Suite(.serialized, .enabled { await UIDevice.current.userInterfaceIdiom == .pad })
     struct TouchCanvasTests {
-        private let scene = ProofScene()
+        private let model: DocumentModel
         private let window: UIWindow
         private let canvas: CanvasView
 
         init() throws {
-            // Text is drawn only in a window that belongs to the running app's scene.
+            // Text is drawn only in a window that belongs to the running app's model.
             window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+            model = try .sample()
             window.frame = CGRect(x: 0, y: 0, width: 1180, height: 820)
-            canvas = CanvasView(scene: scene)
+            canvas = CanvasView(model: model)
             canvas.frame = window.bounds
             window.addSubview(canvas)
             window.isHidden = false
             canvas.layoutIfNeeded()
         }
 
-        private func shape(_ id: String) throws -> ProofShape { try #require(scene.shapes.first { $0.id == id }) }
+        private func shape(_ id: String) throws -> DrawingShape { try #require(model.shapes.first { $0.id == id }) }
 
         @Test func everyTapPlacesTheCursorOnItsLine() throws {
             var problems: [String] = []
-            for shape in scene.shapes where shape.degrees == 0 {
-                let layout = try LabelLayout(source: shape.text, style: shape.style, width: shape.textWidth).geometry
-                let origin = shape.textOrigin(height: layout.height)
+            for shape in model.shapes where shape.rotation == 0 {
+                let layout = try LabelLayout(source: shape.text, style: shape.label.style, width: shape.textWidth).geometry
+                let origin = shape.origin(textHeight: layout.height)
                 for (index, line) in layout.lines.enumerated() {
                     for step in stride(from: 0.5, to: max(line.width, 1), by: 12) {
                         let point = CGPoint(x: origin.x + line.x + step, y: origin.y + line.baseline - 4)
-                        guard shape.contains(point) else { continue } // an equation that sticks out
+                        guard shape.frame.contains(x: point.x, y: point.y) else { continue } // an equation that sticks out
                         canvas.pageTapped(at: point)
                         let view = try #require(canvas.textView)
                         // Positions in the label as it looked when it was tapped.
@@ -49,19 +50,19 @@
 
         @Test func tappingTheStartOfALabelShowsItsMarkers() throws {
             let shape = try shape("intro")
-            canvas.pageTapped(at: CGPoint(x: shape.frame.minX + shape.padding, y: shape.frame.minY + shape.padding + 12))
-            #expect(scene.editingID == "intro")
+            canvas.pageTapped(at: CGPoint(x: shape.rect.minX + shape.padding, y: shape.rect.minY + shape.padding + 12))
+            #expect(model.editingID == "intro")
             #expect(canvas.textView?.text.hasPrefix("# Text and math test") == true)
         }
 
         @Test func editingARotatedLabelKeepsItsAngle() throws {
             let before = try shape("rotated")
-            canvas.pageTapped(at: CGPoint(x: before.frame.midX, y: before.frame.midY))
+            canvas.pageTapped(at: CGPoint(x: before.rect.midX, y: before.rect.midY))
             canvas.textView?.insertText("!")
             let after = try shape("rotated")
             #expect(after.text == before.text + "!")
-            #expect(after.degrees == before.degrees)
-            #expect(after.frame == before.frame)
+            #expect(after.rotation == before.rotation)
+            #expect(after.rect == before.rect)
         }
 
         /// The text being edited must be as sharp as the rest of the page, including paragraphs typed after zooming.
@@ -79,16 +80,16 @@
             #expect(scales.allSatisfy { $0 == 3 * canvas.traitCollection.displayScale }, "\(scales)")
         }
 
-        @Test func tappingAwayAndResetEndEditing() throws {
+        @Test func tappingAwayAndUndoEndEditing() throws {
             canvas.pageTapped(at: CGPoint(x: 200, y: 660))
-            #expect(scene.editingID == "empty")
+            #expect(model.editingID == "empty")
             canvas.pageTapped(at: CGPoint(x: 1170, y: 10))
-            #expect(scene.editingID == nil)
+            #expect(model.editingID == nil)
             #expect(canvas.textView == nil)
             canvas.pageTapped(at: CGPoint(x: 200, y: 660))
             canvas.textView?.insertText("x")
-            scene.reset()
-            canvas.sceneDidChange()
+            model.undo()
+            canvas.modelDidChange()
             #expect(canvas.textView == nil)
             #expect(try shape("empty").text == "")
         }

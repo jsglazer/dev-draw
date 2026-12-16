@@ -1,17 +1,20 @@
 #if os(macOS)
     import AppKit
+    import DevDrawCore
     import DevDrawRender
     import SwiftUI
 
     /// The page on the Mac. The scroll view around it does the zooming, so the page and the text view always work at 100%.
     final class CanvasView: NSView {
-        private let scene: ProofScene
-        private let renderer = SceneRenderer()
+        private let model: DocumentModel
+        private let renderer = DrawingRenderer()
         private var textView: LabelTextView?
 
-        init(scene: ProofScene) {
-            self.scene = scene
-            super.init(frame: CGRect(origin: .zero, size: ProofScene.pageSize))
+        init(model: DocumentModel) {
+            self.model = model
+            super.init(frame: .zero)
+            model.isComposing = { [weak self] in self?.textView?.isComposing == true }
+            fitToPage()
         }
 
         @available(*, unavailable)
@@ -22,33 +25,45 @@
 
         override func draw(_: NSRect) {
             guard let context = NSGraphicsContext.current?.cgContext else { return }
-            let overflows = textView?.editor.geometry.overflowingEquations.isEmpty == false
-            renderer.draw(scene, in: context, editingOverflows: overflows)
+            renderer.draw(model.page, editing: editedLabel(model.editingID, textView), in: context)
+        }
+
+        override var undoManager: UndoManager? { (model.host as? NSDocument)?.undoManager }
+
+        /// Makes the view as large as the page. Its own coordinates are those of the page, which may start left of or above zero.
+        private func fitToPage() {
+            let area = model.page.area
+            let bounds = CGRect(x: area.x, y: area.y, width: area.width, height: area.height)
+            guard bounds != self.bounds else { return }
+            setFrameSize(bounds.size)
+            setBoundsOrigin(bounds.origin)
         }
 
         override func mouseDown(with event: NSEvent) {
             let point = convert(event.locationInWindow, from: nil)
-            let shape = scene.topShape(at: point)
+            let shape = model.topShape(at: point)
             endEditing()
             guard let shape else { return }
             beginEditing(shape)
             // The same click places the cursor. Inside a rotated shape it has moved, so the cursor goes to the end instead.
-            if shape.degrees == 0 { textView?.mouseDown(with: event) } else { textView?.setSelectedRange(NSRange(location: .max, length: 0)) }
+            if shape.rotation == 0 { textView?.mouseDown(with: event) } else { textView?.setSelectedRange(NSRange(location: .max, length: 0)) }
         }
 
-        func sceneDidChange() {
-            // Reset removes the shape's edits while its text view may still be open.
-            if scene.editingID == nil, textView != nil { removeTextView() }
+        func modelDidChange() {
+            // Undo, or a new version of the file, can end editing.
+            if model.editingID == nil, textView != nil { removeTextView() }
+            fitToPage()
             needsDisplay = true
         }
 
-        private func beginEditing(_ shape: ProofShape) {
-            guard let editor = try? LabelEditor(source: shape.text, style: shape.style, width: shape.textWidth) else { return }
+        private func beginEditing(_ shape: DrawingShape) {
+            guard let editor = try? LabelEditor(source: shape.label.text, style: shape.label.style, width: shape.textWidth) else { return }
             let view = LabelTextView(editor: editor, cursorColor: .black)
             view.onFinish = { [weak self] in self?.endEditing() }
+            view.documentUndoManager = undoManager
             editor.onChange = { [weak self] in self?.labelDidChange(shape) }
             textView = view
-            scene.beginEditing(shape.id)
+            model.beginEditing(shape.id)
             place(view, in: shape)
             addSubview(view)
             window?.makeFirstResponder(view)
@@ -58,7 +73,7 @@
         private func endEditing() {
             guard textView != nil else { return }
             removeTextView()
-            scene.endEditing()
+            model.endEditing()
             needsDisplay = true
         }
 
@@ -69,16 +84,17 @@
             window?.makeFirstResponder(self)
         }
 
-        private func labelDidChange(_ shape: ProofShape) {
+        private func labelDidChange(_ shape: DrawingShape) {
             guard let textView else { return }
-            scene.setText(textView.editor.session.source, of: shape.id)
+            model.setText(textView.editor.session.source, of: shape.id)
             place(textView, in: shape)
             needsDisplay = true
         }
 
-        private func place(_ view: LabelTextView, in shape: ProofShape) {
+        private func place(_ view: LabelTextView, in shape: DrawingShape) {
             let height = view.editor.geometry.height
-            view.frame = CGRect(origin: shape.textOrigin(height: height), size: CGSize(width: shape.textWidth, height: height))
+            let origin = shape.textOrigin(height: height)
+            view.frame = CGRect(origin: CGPoint(x: origin.x, y: origin.y), size: CGSize(width: shape.textWidth, height: height))
         }
     }
 
@@ -94,7 +110,7 @@
     }
 
     struct Canvas: NSViewRepresentable {
-        let scene: ProofScene
+        let model: DocumentModel
         @Binding var zoom: CGFloat
         let background: NSColor
 
@@ -105,7 +121,9 @@
             let clip = CenteringClipView()
             clip.drawsBackground = false
             scroll.contentView = clip
-            scroll.documentView = CanvasView(scene: scene)
+            let canvas = CanvasView(model: model)
+            scroll.documentView = canvas
+            canvas.scroll(CGPoint(x: canvas.bounds.minX, y: canvas.bounds.minY))
             scroll.hasVerticalScroller = true
             scroll.hasHorizontalScroller = true
             scroll.allowsMagnification = true
@@ -117,8 +135,8 @@
 
         func updateNSView(_ scroll: NSScrollView, context _: Context) {
             scroll.backgroundColor = background
-            _ = (scene.shapes, scene.editingID) // Redraw when either changes.
-            (scroll.documentView as? CanvasView)?.sceneDidChange()
+            _ = (model.session.drawing, model.editingID) // Redraw when either changes.
+            (scroll.documentView as? CanvasView)?.modelDidChange()
             if abs(scroll.magnification - zoom) > 0.001 { scroll.magnification = zoom }
         }
 

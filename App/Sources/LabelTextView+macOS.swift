@@ -6,6 +6,12 @@
     final class LabelTextView: NSTextView {
         let editor: LabelEditor
         private let labelUndoManager = LabelUndoManager()
+        /// Takes over once everything typed into this label is undone.
+        var documentUndoManager: UndoManager? {
+            get { labelUndoManager.document }
+            set { labelUndoManager.document = newValue }
+        }
+
         /// Called when the user presses Escape.
         var onFinish: () -> Void = {}
 
