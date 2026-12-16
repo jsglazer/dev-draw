@@ -18,7 +18,8 @@ public final class LabelTextSystem: NSObject, NSTextLayoutManagerDelegate {
     public let container: NSTextContainer
 
     public init(width: CGFloat) {
-        container = LabelTextContainer(size: CGSize(width: max(width, 1), height: 0))
+        // TextKit also takes a height of 0 as unlimited, but UITextView then moves every tap to the first line.
+        container = LabelTextContainer(size: CGSize(width: max(width, 1), height: 10_000_000))
         super.init()
         container.lineFragmentPadding = 0
         container.lineBreakMode = .byWordWrapping

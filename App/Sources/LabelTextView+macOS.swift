@@ -61,8 +61,27 @@
 
         override func cancelOperation(_: Any?) { onFinish() }
 
+        /// Where a single click put the cursor, while the button is down and the pointer has selected nothing. Empty until the first report.
+        private var clickStart: [NSValue]?
+
+        /// At some exact positions TextKit selects text when the button comes up, though the pointer never moved. A click must only place the cursor.
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 1, !event.modifierFlags.contains(.shift) { clickStart = [] }
+            super.mouseDown(with: event)
+            clickStart = nil
+        }
+
         /// A drag reports every step with `stillSelecting`. The text must not change under the pointer, so the editor hears only about the last one.
         override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+            var ranges = ranges
+            if let start = clickStart {
+                if stillSelecting {
+                    // The first step is the cursor where the button went down. A longer selection after it means a real drag.
+                    clickStart = ranges.allSatisfy { $0.rangeValue.length == 0 } ? ranges : nil
+                } else if !start.isEmpty {
+                    ranges = start
+                }
+            }
             super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
             if !stillSelecting { editor.viewSelectionDidChange() }
         }

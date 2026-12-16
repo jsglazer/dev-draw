@@ -9,3 +9,4 @@ xcuserdata/
 App/*.xcodeproj/
 App/Generated/
 dist/
+App/build_log.txt

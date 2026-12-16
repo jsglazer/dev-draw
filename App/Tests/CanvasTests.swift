@@ -1,6 +1,8 @@
 #if os(macOS)
     import AppKit
     @testable import DevDraw
+    import DevDrawCore
+    import DevDrawRender
     import Testing
 
     /// Hands the text view the mouse-up it waits for. Events posted to the app's queue come back with other coordinates.
@@ -31,6 +33,7 @@
             window = ClickWindow(contentRect: CGRect(origin: .zero, size: ProofScene.pageSize), styleMask: .titled, backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
             window.contentView = canvas
+            window.orderFrontRegardless() // TextKit selects differently in a window that is not on screen
         }
 
         private var textView: LabelTextView? { canvas.subviews.compactMap { $0 as? LabelTextView }.first }
@@ -60,6 +63,30 @@
             let selection = try #require(textView?.displaySelection)
             #expect(selection.isEmpty)
             #expect(selection.lowerBound > 5 && selection.lowerBound < 40)
+        }
+
+        /// Every line must be reachable, and a click that does not move must not select anything, wherever it lands.
+        @Test func everyClickPlacesTheCursorOnItsLine() throws {
+            var problems: [String] = []
+            for shape in scene.shapes where shape.degrees == 0 {
+                let layout = try LabelLayout(source: shape.text, style: shape.style, width: shape.textWidth).geometry
+                let origin = shape.textOrigin(height: layout.height)
+                for (index, line) in layout.lines.enumerated() {
+                    for step in stride(from: 0, to: max(line.width, 1), by: 1) {
+                        let point = CGPoint(x: origin.x + line.x + step, y: origin.y + line.baseline - 4)
+                        guard shape.contains(point) else { continue } // an equation that sticks out
+                        try click(x: point.x, y: point.y)
+                        let view = try #require(textView)
+                        // Positions in the label as it looked when it was clicked.
+                        let caret = try ComposedLabel(ParsedLabel(shape.text), canTypeset: LabelTextBuilder.canTypeset)
+                            .displayPosition(of: view.editor.session.selection.lowerBound)
+                        if !view.displaySelection.isEmpty { problems.append("\(shape.id) line \(index) + \(step): selected \(view.displaySelection)") }
+                        if caret < line.start || caret > line.start + line.length { problems.append("\(shape.id) line \(index) + \(step): cursor \(caret)") }
+                        view.cancelOperation(nil)
+                    }
+                }
+            }
+            #expect(problems.isEmpty, "\(problems.count): \(problems.prefix(8).joined(separator: "\n"))")
         }
 
         @Test func clickingAnEquationShowsItsSource() throws {

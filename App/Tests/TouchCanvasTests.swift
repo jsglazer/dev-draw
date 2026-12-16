@@ -1,5 +1,7 @@
 #if os(iOS)
     @testable import DevDraw
+    import DevDrawCore
+    import DevDrawRender
     import Testing
     import UIKit
 
@@ -22,6 +24,28 @@
         }
 
         private func shape(_ id: String) throws -> ProofShape { try #require(scene.shapes.first { $0.id == id }) }
+
+        @Test func everyTapPlacesTheCursorOnItsLine() throws {
+            var problems: [String] = []
+            for shape in scene.shapes where shape.degrees == 0 {
+                let layout = try LabelLayout(source: shape.text, style: shape.style, width: shape.textWidth).geometry
+                let origin = shape.textOrigin(height: layout.height)
+                for (index, line) in layout.lines.enumerated() {
+                    for step in stride(from: 0.5, to: max(line.width, 1), by: 12) {
+                        let point = CGPoint(x: origin.x + line.x + step, y: origin.y + line.baseline - 4)
+                        guard shape.contains(point) else { continue } // an equation that sticks out
+                        canvas.pageTapped(at: point)
+                        let view = try #require(canvas.textView)
+                        // Positions in the label as it looked when it was tapped.
+                        let caret = try ComposedLabel(ParsedLabel(shape.text), canTypeset: LabelTextBuilder.canTypeset)
+                            .displayPosition(of: view.editor.session.selection.lowerBound)
+                        if caret < line.start || caret > line.start + line.length { problems.append("\(shape.id) line \(index) + \(step): cursor \(caret)") }
+                        view.onFinish()
+                    }
+                }
+            }
+            #expect(problems.isEmpty, "\(problems.count): \(problems.prefix(8).joined(separator: "\n"))")
+        }
 
         @Test func tappingTheStartOfALabelShowsItsMarkers() throws {
             let shape = try shape("intro")
