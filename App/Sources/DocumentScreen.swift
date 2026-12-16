@@ -24,6 +24,8 @@ struct DocumentScreen: View {
     #if os(iOS)
         @State private var showsSettings = false
         private let canEdit = UIDevice.current.userInterfaceIdiom == .pad
+    #else
+        private let canEdit = true
     #endif
 
     var body: some View {
@@ -59,10 +61,15 @@ struct DocumentScreen: View {
 
     @ToolbarContentBuilder private var zoomButtons: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoom = ZoomRange.step(model.zoom, by: 0.8) }
+            // An iPhone has no room for these beside the title. Pinching works there.
+            if canEdit {
+                Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoom = ZoomRange.step(model.zoom, by: 0.8) }
+            }
             Button { model.zoom = 1 } label: { Text(model.zoom, format: .percent.precision(.fractionLength(0))).monospacedDigit() }
                 .help("Zoom to 100%")
-            Button("Zoom In", systemImage: "plus.magnifyingglass") { model.zoom = ZoomRange.step(model.zoom, by: 1.25) }
+            if canEdit {
+                Button("Zoom In", systemImage: "plus.magnifyingglass") { model.zoom = ZoomRange.step(model.zoom, by: 1.25) }
+            }
         }
     }
 
