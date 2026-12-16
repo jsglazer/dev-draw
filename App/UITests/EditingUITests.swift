@@ -46,6 +46,15 @@ final class EditingUITests: XCTestCase {
         XCTAssertFalse((editor.value as? String)?.contains("$z_1$") == true, "The equation is typeset once the cursor has left it")
         keepScreenshot("3-equation-typeset")
 
+        app.buttons["Data"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Link File…"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Link File…"].firstMatch.isEnabled)
+        keepScreenshot("3b-data")
+        app.buttons["Link File…"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].waitForExistence(timeout: 15), "The file picker")
+        keepScreenshot("3c-picker")
+        app.buttons["Cancel"].firstMatch.tap()
+
         app.buttons["Undo"].firstMatch.tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
         app.buttons["Redo"].firstMatch.tap()

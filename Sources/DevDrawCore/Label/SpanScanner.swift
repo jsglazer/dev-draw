@@ -41,6 +41,8 @@ struct ProtectedSpans: Equatable {
     var codes: [CodeSpan] = []
     /// Positions of backslashes that escape the next character.
     var escapes: [Int] = []
+    /// Variables outside equations.
+    var variables: [Range<Int>] = []
 }
 
 /// Finds equations, code spans and backslash escapes in one pass from left to right, so whichever starts first wins.

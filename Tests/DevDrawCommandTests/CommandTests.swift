@@ -44,6 +44,24 @@
             }
         }
 
+        /// A data file next to the drawing that could not even be read shows that it is not opened.
+        @Test func storedValuesAreDrawnAndDataFilesNeverOpened() throws {
+            let data = #""data": [{"alias": "m", "path": "values.json", "values": {"n": "5"}}], "pages""#
+            let linked = drawing(text: "$x + %m.n%$").replacing("\"pages\"", with: data)
+            try withFiles(["linked.devdraw": linked, "typed.devdraw": drawing(text: "$x + 5$"), "values.json": "{\"n\": 6}"]) { folder in
+                try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.appending(path: "values.json").path)
+                #expect(try run(["check", "linked.devdraw"], in: folder).output == "linked.devdraw: OK\n")
+                let pictures = try ["linked", "typed"].map { name in
+                    let picture = folder.appending(path: name + ".svg")
+                    let result = try run(["render", name + ".devdraw", "-o", name + ".svg"], in: folder)
+                    #expect(result.output.isEmpty && result.exitCode == 0)
+                    defer { try? FileManager.default.removeItem(at: picture) }
+                    return try Data(contentsOf: picture)
+                }
+                #expect(pictures[0] == pictures[1])
+            }
+        }
+
         @Test func aDamagedFileFailsAndNamesTheObject() throws {
             try withFiles(["good.devdraw": drawing(text: "x"), "bad.devdraw": drawing(text: #"$\beta$"#)]) { folder in
                 let result = try run(["check", "bad.devdraw", "good.devdraw"], in: folder)

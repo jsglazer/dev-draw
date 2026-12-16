@@ -17,6 +17,10 @@
             self.model = model
             super.init(frame: .zero)
             model.isComposing = { [weak self] in self?.textView?.isComposing == true }
+            model.insertIntoLabel = { [weak self] text in
+                self?.updateVisibleCenter()
+                return self?.textView?.insert(text) == true
+            }
             fitToPage()
         }
 
@@ -53,6 +57,7 @@
         func modelDidChange() {
             // Undo, or a new version of the file, can end editing.
             if model.editingID == nil, textView != nil { removeTextView() }
+            textView?.editor.setVariables(model.variables)
             fitToPage()
             needsDisplay = true
             window?.invalidateCursorRects(for: self)
@@ -184,7 +189,8 @@
         @discardableResult
         private func beginEditing(_ object: DrawingObject) -> Bool {
             guard let spot = LabelSpot(object, on: model.page),
-                  let editor = try? LabelEditor(source: spot.label.text, style: spot.label.style, width: spot.width) else { return false }
+                  let editor = try? LabelEditor(source: spot.label.text, variables: model.variables, style: spot.label.style, width: spot.width)
+            else { return false }
             let view = LabelTextView(editor: editor, cursorColor: .black)
             view.onFinish = { [weak self] in self?.endEditing() }
             view.documentUndoManager = undoManager
@@ -263,7 +269,7 @@
             scroll.backgroundColor = background
             guard let canvas = scroll.documentView as? CanvasView else { return }
             // Redraw when any of these changes.
-            _ = (model.session.drawing, model.editingID, model.selection, model.preview, model.tool, model.preferences.usesGrid)
+            _ = (model.session.drawing, model.editingID, model.selection, model.preview, model.tool, model.preferences.usesGrid, model.data.errors)
             canvas.accent = accent
             canvas.modelDidChange()
             if abs(scroll.magnification - zoom) > 0.001 { scroll.magnification = zoom }

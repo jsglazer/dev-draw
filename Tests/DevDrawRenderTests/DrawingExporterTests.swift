@@ -31,7 +31,7 @@ struct DrawingExporterTests {
     }
 
     private func svg(_ page: Page, _ options: ExportOptions = ExportOptions()) throws -> String {
-        try String(decoding: DrawingExporter.data(for: page, as: .svg, options), as: UTF8.self)
+        try String(decoding: DrawingExporter.data(for: page, .none, as: .svg, options), as: UTF8.self)
     }
 
     private func image(_ data: Data) throws -> CGImage {
@@ -53,7 +53,7 @@ struct DrawingExporterTests {
     }
 
     @Test func pdfHoldsNoPictures() throws {
-        let page = try pdfPage(DrawingExporter.data(for: page(), as: .pdf))
+        let page = try pdfPage(DrawingExporter.data(for: page(), .none, as: .pdf))
         // Transparency groups would be forms; pictures would be images.
         var resources: CGPDFDictionaryRef?, objects: CGPDFDictionaryRef?
         let dictionary = try #require(page.dictionary)
@@ -82,11 +82,11 @@ struct DrawingExporterTests {
             context.translateBy(x: 0, y: area.height)
             context.scaleBy(x: 1, y: -1)
         }
-        let picture = try image(DrawingExporter.data(for: page, as: .png))
+        let picture = try image(DrawingExporter.data(for: page, .none, as: .png))
         #expect(picture.width == width && picture.height == height)
         let png = try Bitmap(width: width, height: height, scale: 2) { upright($0); $0.draw(picture, in: whole) }
         #expect(canvas.contradictions(with: png) == 0)
-        let document = try pdfPage(DrawingExporter.data(for: page, as: .pdf))
+        let document = try pdfPage(DrawingExporter.data(for: page, .none, as: .pdf))
         #expect(document.getBoxRect(.mediaBox) == whole)
         let pdf = try Bitmap(width: width, height: height, scale: 2) { upright($0); $0.drawPDFPage(document) }
         #expect(canvas.contradictions(with: pdf) == 0)
@@ -106,7 +106,7 @@ struct DrawingExporterTests {
 
     @Test func theBackgroundCanBeLeftOut() throws {
         func cornerAlpha(_ options: ExportOptions) throws -> UInt8 {
-            let picture = try image(DrawingExporter.data(for: page(), as: .png, options))
+            let picture = try image(DrawingExporter.data(for: page(), .none, as: .png, options))
             var pixel = [UInt8](repeating: 0, count: 4)
             let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
             let context = try #require(CGContext(
@@ -153,10 +153,10 @@ struct DrawingExporterTests {
     }
 
     @Test func impossibleExportsSayWhy() throws {
-        #expect(throws: ExportError.emptyPage) { try DrawingExporter.data(for: page(""), as: .png) }
+        #expect(throws: ExportError.emptyPage) { try DrawingExporter.data(for: page(""), .none, as: .png) }
         let wide = #"{"id": "a", "type": "rectangle", "x": -100000, "y": -100000, "width": 100000, "height": 100000, "stroke": "none"}"#
-        #expect(throws: ExportError.tooLarge(megapixels: 40016)) { try DrawingExporter.data(for: page(wide), as: .png) }
-        #expect(try !DrawingExporter.data(for: page(wide), as: .svg).isEmpty)
+        #expect(throws: ExportError.tooLarge(megapixels: 40016)) { try DrawingExporter.data(for: page(wide), .none, as: .png) }
+        #expect(try !DrawingExporter.data(for: page(wide), .none, as: .svg).isEmpty)
     }
 
     @Test func numbersInSVGAreShort() {

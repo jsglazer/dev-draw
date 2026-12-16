@@ -39,6 +39,7 @@
             addSubview(drawing)
             addSubview(scroll)
             model.isComposing = { [weak self] in self?.textView?.isComposing == true }
+            model.insertIntoLabel = { [weak self] in self?.textView?.insert($0) == true }
             fitToPage()
             if canEdit { addGestures() }
             NotificationCenter.default.addObserver(
@@ -206,7 +207,7 @@
 
         fileprivate func beginEditing(_ object: DrawingObject) {
             guard let spot = LabelSpot(object, on: model.page),
-                  let editor = try? LabelEditor(source: spot.label.text, style: spot.label.style, width: spot.width) else { return }
+                  let editor = try? LabelEditor(source: spot.label.text, variables: model.variables, style: spot.label.style, width: spot.width) else { return }
             let view = LabelTextView(editor: editor, cursorColor: .systemBlue)
             view.onFinish = { [weak self] in self?.endEditing() }
             view.documentUndoManager = undoManager
@@ -265,6 +266,7 @@
         func modelDidChange() {
             // Undo, or a new version of the file, can end editing.
             if model.editingID == nil, textView != nil { removeTextView() }
+            textView?.editor.setVariables(model.variables)
             fitToPage()
             centerContent()
             updateDrawing()
@@ -365,31 +367,6 @@
             if let accent {
                 CanvasOverlay(model: model, accent: accent.resolvedColor(with: traitCollection).cgColor, unit: 1 / zoom, handleSize: 12).draw(in: context)
             }
-        }
-    }
-
-    struct Canvas: UIViewRepresentable {
-        let model: DocumentModel
-        @Binding var zoom: CGFloat
-        let background: UIColor
-        let accent: UIColor
-
-        func makeUIView(context _: Context) -> CanvasView {
-            let view = CanvasView(model: model)
-            view.onZoom = { new in
-                // Zooming can end while SwiftUI is updating, when it does not accept changes.
-                Task { @MainActor in if abs(zoom - new) > 0.001 { zoom = new } }
-            }
-            return view
-        }
-
-        func updateUIView(_ view: CanvasView, context _: Context) {
-            view.backgroundColor = background
-            view.accent = accent
-            // Redraw when any of these changes.
-            _ = (model.session.drawing, model.editingID, model.selection, model.preview, model.tool, model.preferences.usesGrid)
-            view.modelDidChange()
-            view.setZoom(zoom)
         }
     }
 #endif

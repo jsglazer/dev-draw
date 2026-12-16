@@ -160,6 +160,9 @@
                 item("Zoom In", "zoomIn:", "="),
                 item("Zoom Out", "zoomOut:", "-"),
                 .separator(),
+                item("Linked Data", "showData:", "l", [.command, .option]),
+                item("Reload Data", "reloadData:", "r"),
+                .separator(),
             ])
             for entry in style.items {
                 style.removeItem(entry)

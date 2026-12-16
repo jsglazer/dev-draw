@@ -119,4 +119,16 @@ struct DrawingRendererTests {
         #expect(color(context, 190, 22)[0] < 50, "the arrowhead is wider than the line")
         #expect(color(context, 100, 24) == [255, 255, 255] && color(context, 203, 20) == [255, 255, 255])
     }
+
+    @Test func storedValuesAreUsedAndMissingOnesReported() {
+        let data = #""data": [{"alias": "m", "path": "gone.json", "values": {"bad": "\\frac{", "n": "5"}}], "#
+        func check(_ text: String) -> [DrawingIssue] {
+            let file = String(decoding: file(box("a", text: "\"\(text)\"")), as: UTF8.self)
+            return DrawingChecker.check(Array(file.replacing("\"pages\"", with: data + "\"pages\"").utf8))
+        }
+        #expect(check("%m.n% $x^%m.n% + %m.bad%$ and 5% %x.y%") == [])
+        let issues = check("%m.x% $%m.x%$")
+        #expect(issues.map(\.severity) == [.warning])
+        #expect(issues.first?.message.contains("%m.x%") == true)
+    }
 }

@@ -63,7 +63,7 @@ struct JSONParser {
         guard parser.peek != nil else { throw parser.error("The file is empty.") }
         let root = try parser.value(depth: 0)
         parser.skipSpace()
-        guard parser.peek == nil else { throw parser.error("There is more text after the end of the drawing.") }
+        guard parser.peek == nil else { throw parser.error("There is more text after the last closing bracket.") }
         return ParsedJSON(root: root, damage: parser.damage, lines: parser.lines)
     }
 
@@ -93,7 +93,7 @@ struct JSONParser {
         case UInt8(ascii: "n"): return try keyword("null", .null)
         case let byte? where byte == UInt8(ascii: "-") || Self.digits.contains(byte): return try number()
         case UInt8(ascii: "}"), UInt8(ascii: "]"): throw error("A value is missing here. Remove the comma before the closing bracket.")
-        default: throw error(peek == nil ? "The file ends in the middle of the drawing." : "A value was expected here.")
+        default: throw error(peek == nil ? "The file ends too early. The last part is missing." : "A value was expected here.")
         }
     }
 
@@ -157,7 +157,7 @@ struct JSONParser {
             skipSpace()
             path.append(members.count)
             guard peek == UInt8(ascii: "\"")
-            else { throw error(peek == nil ? "The file ends in the middle of the drawing." : "A field name in double quotes was expected here.") }
+            else { throw error(peek == nil ? "The file ends too early. The last part is missing." : "A field name in double quotes was expected here.") }
             let key = try string()
             guard keys.insert(key).inserted else { throw error("The field \"\(key)\" appears twice in the same object.") }
             skipSpace()
@@ -217,7 +217,7 @@ struct JSONParser {
     }
 
     private mutating func escape() throws(JSONSyntaxError) -> [UInt8] {
-        guard let letter = peek else { throw error("The file ends in the middle of the drawing.") }
+        guard let letter = peek else { throw error("The file ends too early. The last part is missing.") }
         let command = command(at: position)
         position += 1
         switch letter {

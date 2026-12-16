@@ -30,7 +30,12 @@ public final class DrawingRenderer {
     private var layouts: [LayoutKey: LabelLayout] = [:]
     private var usedLayouts: Set<LayoutKey> = []
 
-    public init() {}
+    /// What the variables in labels stand for. Set this before drawing a page.
+    public var variables: LabelVariables { didSet { if variables != oldValue { layouts = [:] } } }
+    /// Whether the value of a variable, given as `alias.name`, may be out of date. Labels that use one get a mark on screen.
+    public var isOutdated: (String) -> Bool = { _ in false }
+
+    public init(variables: LabelVariables = .none) { self.variables = variables }
 
     /// Draws the page for editing: white paper, warning marks and, if wanted, a grid. The y axis of the context points down.
     public func draw(_ page: Page, grid: Double? = nil, editing: EditedLabel? = nil, in context: CGContext) {
@@ -53,7 +58,13 @@ public final class DrawingRenderer {
             surface.separately {
                 switch object {
                 case let .shape(shape): draw(shape, editing: editing, showsWarnings: showsWarnings, on: surface)
-                case let .connector(connector): if let route = page.route(of: connector) { draw(connector, along: route, editing: editing, on: surface) }
+                case let .connector(connector): if let route = page.route(of: connector) { draw(
+                        connector,
+                        along: route,
+                        editing: editing,
+                        showsWarnings: showsWarnings,
+                        on: surface,
+                    ) }
                 }
             }
         }
@@ -87,12 +98,17 @@ public final class DrawingRenderer {
         if let fill = shape.fill { surface.fill(outline, fill) }
         if let color = shape.stroke.color, shape.stroke.width > 0 { surface.stroke(outline, color, shape.stroke) }
         var geometry = editing?.geometry
+        var isOutdated = false
         if editing == nil, let layout = layout(for: shape.label, width: shape.textWidth) {
             let origin = shape.textOrigin(height: layout.geometry.height)
             surface.draw(layout, at: CGPoint(x: origin.x, y: origin.y))
             geometry = layout.geometry
+            isOutdated = self.isOutdated(layout)
         }
-        if showsWarnings, geometry?.overflowingEquations.isEmpty == false { drawWarning(on: shape, on: surface) }
+        guard showsWarnings else { return }
+        let hasWideEquation = geometry?.overflowingEquations.isEmpty == false
+        if hasWideEquation { drawWarning(on: shape, on: surface) }
+        if isOutdated { drawOutdatedMark(at: CGPoint(x: shape.x + shape.width - (hasWideEquation ? 28 : 11), y: shape.y + 10), on: surface) }
     }
 
     /// Flags a label whose equation is wider than the shape: an orange triangle at the top right corner.
@@ -109,9 +125,19 @@ public final class DrawingRenderer {
         surface.fill(mark, Self.paper)
     }
 
+    private func isOutdated(_ layout: LabelLayout) -> Bool { layout.composed.label.variableKeys.contains(where: isOutdated) }
+
+    /// Flags a label with a value that could not be reloaded: an orange clock.
+    private func drawOutdatedMark(at center: CGPoint, on surface: any DrawingSurface) {
+        surface.fill(CGPath(ellipseIn: CGRect(x: center.x - 6.5, y: center.y - 6.5, width: 13, height: 13), transform: nil), Self.warning)
+        let hands = CGMutablePath()
+        hands.addLines(between: [CGPoint(x: center.x, y: center.y - 4), center, CGPoint(x: center.x + 3, y: center.y + 1.5)])
+        surface.stroke(hands, Self.paper, Stroke(color: Self.paper, width: 1.5))
+    }
+
     // MARK: Connectors
 
-    private func draw(_ connector: Connector, along route: Curve, editing: EditedLabel?, on surface: any DrawingSurface) {
+    private func draw(_ connector: Connector, along route: Curve, editing: EditedLabel?, showsWarnings: Bool, on surface: any DrawingSurface) {
         let layout = editing == nil ? layout(for: connector.label, width: Self.connectorLabelWidth) : nil
         if let color = connector.stroke.color, connector.stroke.width > 0 {
             let (line, heads) = Self.line(of: connector, along: route)
@@ -124,7 +150,11 @@ public final class DrawingRenderer {
             }
             for head in heads { surface.fill(head, color) }
         }
-        if let layout { surface.draw(layout, at: Self.labelOrigin(height: layout.geometry.height, on: route)) }
+        guard let layout else { return }
+        surface.draw(layout, at: Self.labelOrigin(height: layout.geometry.height, on: route))
+        if showsWarnings, isOutdated(layout), let box = Self.labelBox(layout.geometry, on: route) {
+            drawOutdatedMark(at: CGPoint(x: box.maxX + 7, y: box.minY), on: surface)
+        }
     }
 
     /// The line without the room its arrowheads take, and the arrowheads.
@@ -211,7 +241,7 @@ public final class DrawingRenderer {
         let key = LayoutKey(text: label.text, style: label.style, width: width)
         usedLayouts.insert(key)
         if let known = layouts[key] { return known }
-        let layout = try? LabelLayout(source: key.text, style: key.style, width: key.width)
+        let layout = try? LabelLayout(source: key.text, variables: variables, style: key.style, width: key.width)
         layouts[key] = layout
         return layout
     }

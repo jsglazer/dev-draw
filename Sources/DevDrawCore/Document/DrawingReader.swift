@@ -85,8 +85,10 @@ public enum DrawingReader {
             fields.fail("\"pages\" is required and must be a list with at least one page.")
             return nil
         }
+        let data = fields.optional("data", default: [], expecting: DataLink.expectation, DataLink.list)
+        fields.add(data.flatMap(\.issues))
         let read = pages.map { page($0, &fields) }
-        return Drawing(pages: read.compactMap(\.self), extra: fields.extra)
+        return Drawing(pages: read.compactMap(\.self), data: data, extra: fields.extra)
     }
 
     private static func page(_ value: JSONValue, _ parent: inout FieldReader) -> Page? {

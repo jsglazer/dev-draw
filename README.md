@@ -2,7 +2,7 @@
 
 A drawing app for Mac and iPad in which every label is Markdown with LaTeX math. It is native Swift: no web view and no JavaScript.
 
-**Status: milestone 3 of 6, drawing.** You can draw, connect, arrange and export on Mac and iPad. On iPhone you can view and export.
+**Status: milestone 4 of 6, variables.** You can draw, connect, arrange and export on Mac and iPad, and fill labels with values from data files. On iPhone you can view, reload data and export.
 
 ## What works now
 
@@ -22,6 +22,16 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 | Scroll | Scroll as usual | One finger where nothing is selected, or two anywhere |
 | No snapping | Hold ⌘ | Switch it off in the inspector |
 | Keep proportions or direction | Hold ⇧ | Hold ⇧ on a keyboard |
+
+**Variables**
+
+- Link a CSV or JSON file in the Data panel, then write `%results.n%` in a label, or use the Insert button. It works in equations too: `$\beta = %results.beta%$`.
+- Values are shown exactly as they are in the file: `0.50` stays `0.50`, and `*` or `\` in a value has no effect on the label.
+- A query takes values from a table, such as `est WHERE State = "MS" AND year >= 2020 SORT year DESC`.
+- Reload Data (⌘R on the Mac) reads the files again. Nothing is read before that, and undo brings the old values back.
+- The drawing holds the last loaded values, so it looks the same on a device without the files. If a file cannot be read, its values stay, get an orange clock on screen only, and the panel says why. A name that is gone from the file shows as `[missing: results.n]` in red.
+- DevDraw reads only `.csv` and `.json` files that you have chosen, or that are in a folder you have allowed, on that device. A drawing from someone else cannot make it read anything else.
+- Links are relative to the drawing, so keep the data near it. Then one "Allow a Folder…" on each device is enough.
 
 **Export**
 
@@ -62,14 +72,14 @@ It exits with 0 if there are no errors (warnings are allowed), 1 if there are er
 swift run devdraw render drawing.devdraw -o drawing.svg
 ```
 
-The output's extension chooses PNG, PDF or SVG. `--transparent` leaves out the background, `--scale N` sets the size of a PNG and `--page ID` picks a page. It opens no window and writes only the output file. The exit codes are those of `check`.
+The output's extension chooses PNG, PDF or SVG. `--transparent` leaves out the background, `--scale N` sets the size of a PNG and `--page ID` picks a page. Variables get the values that are stored in the drawing; data files are never opened. It opens no window and writes only the output file. The exit codes are those of `check`.
 
 ## Planned
 
 1. Text and math proof on Mac and iPad (done)
 2. File format, undo, reloading after outside changes, command-line checker (done)
-3. Shapes, selection, snapping, connectors, export (this version)
-4. Variables filled from data files
+3. Shapes, selection, snapping, connectors, export (done)
+4. Variables filled from data files (this version)
 5. Equation library
 6. Ink, pages, reusable shapes and styles
 
@@ -105,7 +115,7 @@ DEVDRAW_RECORD_GEOMETRY=$PWD/Tests/DevDrawRenderTests/Fixtures/label-geometry.js
 
 | Folder | Contents |
 |---|---|
-| `Sources/DevDrawCore` | The drawing format, edit commands, undo, conflict handling, label parsing, and the geometry of selecting, dragging, snapping and connecting. No UI frameworks. |
+| `Sources/DevDrawCore` | The drawing format, edit commands, undo, conflict handling, label parsing, data files and queries, and the geometry of selecting, dragging, snapping and connecting. No UI frameworks. |
 | `Sources/DevDrawMath` | LaTeX typesetting. The only module that uses SwaTex. |
 | `Sources/DevDrawRender` | Fonts, TextKit 2 layout, drawing, export and the checker. The canvas and the editor share it. |
 | `Sources/devdraw` | The command-line tool: `check` and `render`. |

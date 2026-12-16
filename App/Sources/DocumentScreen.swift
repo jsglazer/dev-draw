@@ -24,10 +24,9 @@ struct DocumentScreen: View {
     #if os(iOS)
         @State private var showsSettings = false
         private let canEdit = UIDevice.current.userInterfaceIdiom == .pad
-        @State private var showsInspector = false
+        @State private var showsData = false
         @State private var knowsWidth = false
     #else
-        @State private var showsInspector = true
         private let canEdit = true
     #endif
 
@@ -40,12 +39,17 @@ struct DocumentScreen: View {
                     .navigationTitle(model.host?.drawingName ?? "")
                     .navigationBarTitleDisplayMode(.inline)
                     .sheet(isPresented: $showsSettings) { settings }
+                    .sheet(isPresented: $showsData) { dataSheet }
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Done", action: onDone) }
                         if canEdit { undoButtons }
                         zoomButtons
-                        panelButtons
-                        ToolbarItem(placement: .primaryAction) { Button("Style", systemImage: "paintpalette") { showsSettings = true } }
+                        if canEdit {
+                            panelButtons
+                            ToolbarItem(placement: .primaryAction) { styleButton }
+                        } else {
+                            viewerMenu
+                        }
                     }
             }
             .tint(theme.color("accent"))
@@ -62,24 +66,28 @@ struct DocumentScreen: View {
             }
         }
         .background(theme.color("bg"))
-        .inspector(isPresented: $showsInspector) { Inspector(model: model).inspectorColumnWidth(min: 240, ideal: 270, max: 340) }
+        .inspector(isPresented: $model.showsInspector) { InspectorPanel(model: model).inspectorColumnWidth(min: 240, ideal: 270, max: 340) }
         .sheet(isPresented: $model.showsExport) { ExportSheet(model: model) }
         #if os(iOS)
             // In a narrow window the inspector would leave little room for the page, or even cover it as a sheet.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
                 guard !knowsWidth, width > 0 else { return }
                 knowsWidth = true
-                showsInspector = canEdit && width > 1000
+                model.showsInspector = canEdit && width > 1000
             }
         #endif
     }
 
     @ToolbarContentBuilder private var panelButtons: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            Button("Export", systemImage: "square.and.arrow.up") { model.showsExport = true }.disabled(model.page.objects.isEmpty)
-                .help("Export as PNG, PDF or SVG")
-            if canEdit { Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }.help("Show or hide the inspector") }
+            exportButton
+            if canEdit { Button("Inspector", systemImage: "sidebar.trailing") { model.showsInspector.toggle() }.help("Show or hide the inspector") }
         }
+    }
+
+    private var exportButton: some View {
+        Button("Export", systemImage: "square.and.arrow.up") { model.showsExport = true }.disabled(model.page.objects.isEmpty)
+            .help("Export as PNG, PDF or SVG")
     }
 
     @ToolbarContentBuilder private var zoomButtons: some ToolbarContent {
@@ -101,6 +109,28 @@ struct DocumentScreen: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo).disabled(!model.session.canUndo)
                 Button("Redo", systemImage: "arrow.uturn.forward", action: model.redo).disabled(!model.session.canRedo)
+            }
+        }
+
+        private var styleButton: some View { Button("Style", systemImage: "paintpalette") { showsSettings = true } }
+
+        /// An iPhone has room for one button.
+        private var viewerMenu: some ToolbarContent {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("More", systemImage: "ellipsis.circle") {
+                    exportButton
+                    Button("Data", systemImage: "tablecells") { showsData = true }
+                    styleButton
+                }
+            }
+        }
+
+        private var dataSheet: some View {
+            NavigationStack {
+                DataPanel(model: model, canEdit: false)
+                    .navigationTitle("Data")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Done") { showsData = false } }
             }
         }
 

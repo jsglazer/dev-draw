@@ -7,9 +7,10 @@ public enum DrawingWriter {
         var fields = FieldWriter()
         fields.add("format", .string(DrawingReader.formatName))
         fields.add("version", .number(String(DrawingReader.formatVersion)))
-        fields.add(extra: drawing.extra)
+        fields.add(extra: drawing.extra.filter { drawing.data.isEmpty || $0.key != "data" })
         var out = "{\n"
         for member in fields.members { out += "  " + member.compactText + ",\n" }
+        if !drawing.data.isEmpty { out += "  \"data\": [\n" + drawing.data.map { $0.text(indent: "    ") }.joined(separator: ",\n") + "\n  ],\n" }
         out += "  \"pages\": [\n"
         out += drawing.pages.map(text).joined(separator: ",\n")
         out += "\n  ]\n}\n"

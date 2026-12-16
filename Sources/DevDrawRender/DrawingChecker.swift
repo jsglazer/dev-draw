@@ -6,13 +6,14 @@ public enum DrawingChecker {
     public static func check(_ bytes: [UInt8]) -> [DrawingIssue] {
         let result = DrawingReader.read(bytes)
         var issues = result.issues
+        let variables = result.drawing?.variables ?? .none
         for page in result.drawing?.pages ?? [] {
             for object in page.objects {
                 let width = switch object {
                 case let .shape(shape): CGFloat(shape.textWidth)
                 case .connector: DrawingRenderer.connectorLabelWidth
                 }
-                issues += self.issues(in: object.label, width: width, of: object.id)
+                issues += self.issues(in: object.label, variables, width: width, of: object.id)
             }
         }
         return issues
@@ -20,8 +21,8 @@ public enum DrawingChecker {
 
     public static func passes(_ issues: [DrawingIssue]) -> Bool { issues.allSatisfy { $0.severity == .warning } }
 
-    private static func issues(in label: ObjectLabel, width: CGFloat, of id: String) -> [DrawingIssue] {
-        guard !label.text.isEmpty, let layout = try? LabelLayout(source: label.text, style: label.style, width: width) else { return [] }
+    private static func issues(in label: ObjectLabel, _ variables: LabelVariables, width: CGFloat, of id: String) -> [DrawingIssue] {
+        guard !label.text.isEmpty, let layout = try? LabelLayout(source: label.text, variables: variables, style: label.style, width: width) else { return [] }
         let equations = layout.composed.label.equations
         var issues = equations.compactMap { equation in
             LabelTextBuilder.problem(with: equation).map {
@@ -32,6 +33,9 @@ public enum DrawingChecker {
             guard let latex = layout.latex(at: box.position) else { continue }
             let widths = "\(Int(box.width.rounded(.up))) pt wide, but there is room for \(Int(width))"
             issues.append(DrawingIssue(.warning, objectID: id, "The equation \(shortened(latex)) is \(widths). Make the shape wider or the text smaller."))
+        }
+        for key in layout.composed.label.variableKeys.sorted() where variables.value(of: key) == nil {
+            issues.append(DrawingIssue(.warning, objectID: id, "The variable %\(key)% has no stored value. Reload the data in the app, or correct the name."))
         }
         let missing = layout.missingCharacters()
         if !missing.isEmpty {

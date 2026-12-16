@@ -4,6 +4,8 @@
 /// Drawings are made by `DrawingReader` and changed only by `EditCommand`.
 public struct Drawing: Equatable, Sendable {
     public internal(set) var pages: [Page]
+    /// The linked data files, with the values that `%alias.name%` in a label stands for.
+    public internal(set) var data: [DataLink] = []
     var extra: [JSONMember] = []
 }
 
@@ -93,6 +95,12 @@ public struct Stroke: Equatable, Sendable {
     public var color: RGBA?
     public var width: Double
     public var dash = Dash.solid
+
+    public init(color: RGBA?, width: Double, dash: Dash = .solid) {
+        self.color = color
+        self.width = width
+        self.dash = dash
+    }
 }
 
 public struct DrawingShape: Equatable, Sendable, Identifiable {
@@ -212,6 +220,8 @@ enum DrawingDefaults {
     static let stroke = RGBA(hex: "#596678")
     static let strokeWidth = 1.5
     static let padding = 10.0
+    /// The colour of `[missing: alias.name]`.
+    static let missing = "#C71C1C"
 }
 
 /// The values a file may hold. Anything outside these could hang or crash the layout.

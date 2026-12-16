@@ -214,6 +214,32 @@ struct FormatDocumentationTests {
             #expect(try Set(members.map(\.key)) == ids.reduce(into: []) { try $0.formUnion(fields(of: $1)) })
             for member in members { #expect(guide.contains("`\(member.key)`"), "\(member.key)") }
         }
+        // The canonical file of the data tests holds every field, and one unknown field in each object.
+        let link = try #require(JSONParser.parse(Array(DataLinkTests.canonical.utf8)).root["data"]?.array?[0])
+        let query = try #require(link["queries"]?.array?[0])
+        for (definition, example, unknown) in [("data", link, "color"), ("query", query, "note")] {
+            guard case let .object(listed) = definitions[definition]?["properties"], case let .object(written) = example else {
+                Issue.record("no \(definition)")
+                return
+            }
+            #expect(Set(listed.map(\.key)) == Set(written.map(\.key)).subtracting([unknown]))
+            for member in listed { #expect(guide.contains("| `\(member.key)` |"), "\(member.key)") }
+        }
+    }
+
+    @Test func theGuidesVariablesAreCorrect() throws {
+        let guide = try text("FORMAT.md")
+        let example = try #require(guide.components(separatedBy: "```\n").first { $0.hasPrefix("\"data\"") })
+        let result = DrawingReader.read(Make.file(Make.box("a", #""text": "%results.se_x%""#), extra: example))
+        #expect(result.issues.isEmpty)
+        #expect(result.drawing?.variables.value(of: "results.se_x") == "0.50")
+        let query = try #require(guide.components(separatedBy: "`").first { $0.hasPrefix("est WHERE") })
+        #expect(throws: Never.self) { try TableQuery(query) }
+        for name in ["id", "date", "time", "timestamp", "page", "filename", "label", "tooltip", "placeholder", "placeholders", "devdraw", "width",
+                     "pagecount"]
+        {
+            #expect(DataNames.problem(withAlias: name) != nil && guide.contains("`\(name)`"))
+        }
     }
 
     @Test func theSchemaHasTheCodesChoicesDefaultsAndLimits() throws {

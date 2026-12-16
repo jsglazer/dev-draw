@@ -17,6 +17,7 @@ public struct LabelEditSession: Sendable {
     }
 
     private let canTypeset: CanTypeset
+    public private(set) var variables: LabelVariables
     private var pending: PendingEdit?
     /// The view's text right now. It differs from `composed` only while an edit is pending.
     private var viewText: [UInt16]
@@ -36,10 +37,11 @@ public struct LabelEditSession: Sendable {
     public var displaySelection: Range<Int> { composed.displayRange(of: selection) }
 
     /// Starts with the label as it looks outside editing. The first cursor position the view reports reveals the source around it.
-    public init(source: String, canTypeset: @escaping CanTypeset) throws(LabelError) {
-        let label = try ParsedLabel(source)
+    public init(source: String, variables: LabelVariables = .none, canTypeset: @escaping CanTypeset) throws(LabelError) {
+        let label = try ParsedLabel(source, variables)
         let end = label.units.count
         self.canTypeset = canTypeset
+        self.variables = variables
         selection = end ..< end
         composed = ComposedLabel(label, canTypeset: canTypeset)
         viewText = Array(composed.text.utf16)
@@ -82,12 +84,26 @@ public struct LabelEditSession: Sendable {
     /// - Returns: false if the edit was refused because it would make the label too long.
     @discardableResult
     public mutating func commit(caret: Int) -> Bool {
-        guard let edit = pending else { return true }
+        guard let edit = pending.map(widened) else { return true }
         pending = nil
         let inserted = (edit.replaced.lowerBound ..< edit.replaced.lowerBound + edit.newLength).clamped(to: 0 ..< viewText.count)
         let replacement = String(decoding: viewText[inserted], as: UTF16.self)
         let beforeCaret = String(decoding: viewText[inserted.lowerBound ..< min(max(caret, inserted.lowerBound), inserted.upperBound)], as: UTF16.self)
         return replace(composed.sourceRange(of: edit.replaced), with: replacement, caretAfter: beforeCaret)
+    }
+
+    /// A value of a variable is replaced as a whole. If an edit kept a part of it, that part becomes ordinary text.
+    private func widened(_ edit: PendingEdit) -> PendingEdit {
+        var edit = edit
+        for piece in composed.pieces {
+            guard case .variable = piece.content else { continue }
+            let start = edit.replaced.lowerBound, end = edit.replaced.upperBound
+            guard max(start, piece.display.lowerBound) < min(end, piece.display.upperBound)
+                || (start == end && piece.display.lowerBound < start && start < piece.display.upperBound) else { continue }
+            let wide = min(start, piece.display.lowerBound) ..< max(end, piece.display.upperBound)
+            edit = PendingEdit(replaced: wide, newLength: edit.newLength + wide.count - edit.replaced.count)
+        }
+        return edit
     }
 
     /// The view's selection changed without an edit. While text is selected, what is revealed stays as it is, so nothing moves under the pointer.
@@ -106,13 +122,21 @@ public struct LabelEditSession: Sendable {
         return String(decoding: composed.label.units[range], as: UTF16.self)
     }
 
+    /// The values changed while the label is open, for example because the data was reloaded.
+    public mutating func setVariables(_ new: LabelVariables) {
+        guard pending == nil, new != variables else { return }
+        variables = new
+        // Values never change the source, so it is still short enough.
+        if let label = try? ParsedLabel(source, new) { recompose(label) }
+    }
+
     // MARK: Undo
 
     public mutating func undo() { step(from: \.undoStack, to: \.redoStack) }
     public mutating func redo() { step(from: \.redoStack, to: \.undoStack) }
 
     private mutating func step(from: WritableKeyPath<Self, [Snapshot]>, to: WritableKeyPath<Self, [Snapshot]>) {
-        guard let target = self[keyPath: from].last, let label = try? ParsedLabel(target.source) else { return }
+        guard let target = self[keyPath: from].last, let label = try? ParsedLabel(target.source, variables) else { return }
         self[keyPath: from].removeLast()
         self[keyPath: to].append(Snapshot(source: source, selection: selection))
         pending = nil
@@ -127,7 +151,7 @@ public struct LabelEditSession: Sendable {
         let units = composed.label.units
         let inserted = Array(LabelSource.normalized(text).utf16)
         let new = String(decoding: units[..<range.lowerBound] + inserted + units[range.upperBound...], as: UTF16.self)
-        guard let label = try? ParsedLabel(new) else {
+        guard let label = try? ParsedLabel(new, variables) else {
             recompose(composed.label)
             return false
         }
@@ -148,7 +172,7 @@ public struct LabelEditSession: Sendable {
     private mutating func recompose(_ label: ParsedLabel) {
         let reveal = selection.isEmpty ? Reveal(caret: selection.lowerBound, in: label) : composed.reveal
         // A reveal names lines and equations by number, so one from another version of the text means nothing here.
-        let isSameText = label.source == composed.label.source
+        let isSameText = label.source == composed.label.source && label.variables.count == composed.label.variables.count
         composed = ComposedLabel(label, reveal: selection.isEmpty || isSameText ? reveal : Reveal(caret: selection.upperBound, in: label),
                                  canTypeset: canTypeset)
         viewText = Array(composed.text.utf16)

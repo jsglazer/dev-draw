@@ -30,8 +30,8 @@ final class LabelEditor: NSObject {
     /// Called after the text or its layout changed.
     var onChange: () -> Void = {}
 
-    init(source: String, style: LabelStyle, width: CGFloat) throws {
-        session = try LabelEditSession(source: source, canTypeset: LabelTextBuilder.canTypeset)
+    init(source: String, variables: LabelVariables = .none, style: LabelStyle, width: CGFloat) throws {
+        session = try LabelEditSession(source: source, variables: variables, canTypeset: LabelTextBuilder.canTypeset)
         builder = LabelTextBuilder(style: style)
         system = LabelTextSystem(width: width)
         super.init()
@@ -58,6 +58,14 @@ final class LabelEditor: NSObject {
             render()
             onChange()
         }
+    }
+
+    /// Waits for an input method to finish: the next change of the model comes back here.
+    func setVariables(_ variables: LabelVariables) {
+        guard variables != session.variables, view?.isComposing != true, !session.hasPendingEdit else { return }
+        session.setVariables(variables)
+        render()
+        onChange()
     }
 
     func undo() { session.undo(); render(); onChange() }

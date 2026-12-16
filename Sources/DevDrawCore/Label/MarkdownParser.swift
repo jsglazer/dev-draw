@@ -8,6 +8,7 @@ struct MarkdownParser {
     private let spans: ProtectedSpans
     /// Units already claimed by an equation, a code span, an escape, a line marker or a link address.
     private var isClaimed: [Bool]
+    private var isVariable: [Bool]
 
     private(set) var lines: [SourceLine] = []
     private(set) var styles: [RunStyle]
@@ -18,6 +19,7 @@ struct MarkdownParser {
         self.units = units
         self.spans = spans
         isClaimed = Array(repeating: false, count: units.count)
+        isVariable = isClaimed
         isMarker = isClaimed
         styles = Array(repeating: [], count: units.count)
     }
@@ -41,6 +43,8 @@ struct MarkdownParser {
             let inner = code.range.lowerBound + code.fence ..< code.range.upperBound - code.fence
             addPair(open: code.range.lowerBound ..< inner.lowerBound, close: inner.upperBound ..< code.range.upperBound)
         }
+        // The only Markdown character that a name can hold is the underscore, which does nothing between letters.
+        for index in spans.variables.joined() { isVariable[index] = true }
         for escape in spans.escapes {
             claim(escape ..< escape + 2)
             addPair(open: escape ..< escape + 1, close: escape + 2 ..< escape + 2)
@@ -171,7 +175,7 @@ struct MarkdownParser {
         var isActive = true
     }
 
-    /// CommonMark's delimiter rules for `*` and `_`. An equation counts as a letter.
+    /// CommonMark's delimiter rules for `*` and `_`. An equation and a variable count as a letter.
     private mutating func parseEmphasis(in range: Range<Int>) {
         var delimiters = findDelimiters(in: range)
         // For each kind of closer, the first delimiter still worth checking as an opener. Keeps the search linear.
@@ -238,7 +242,7 @@ struct MarkdownParser {
         guard range.contains(index) else { return .blank }
         if Ascii.isBlank(units[index]) { return .blank }
         // Equations, code and link addresses: an equation reads as a letter, the rest by their own character.
-        if isClaimed[index], units[index] == Ascii.dollar { return .letter }
+        if isVariable[index] || (isClaimed[index] && units[index] == Ascii.dollar) { return .letter }
         return Ascii.isPunctuation(units[index]) ? .punctuation : .letter
     }
 }

@@ -53,6 +53,7 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 |---|---|---|
 | `format` | yes | Always `"devdraw"` |
 | `version` | yes | Always `1` |
+| `data` | no | Linked data files, see Variables |
 | `pages` | yes | A list with at least one page |
 
 ## Pages
@@ -139,6 +140,55 @@ Equations are LaTeX, between `$…$` inside a line or `$$…$$` for one on its o
 
 An equation never wraps. If it is wider than its shape the checker warns, so make the shape wider.
 
+## Variables
+
+A label can show values from CSV and JSON files: `%results.n%` in a text stands for the value `n` of the file with the alias `results`. The drawing holds the last loaded values, so it looks the same without the files.
+
+```
+"data": [
+  {"alias": "results", "path": "../output/results.json", "queries": [
+    {"name": "se_x", "table": "rows", "query": "se WHERE term = \"x\""}
+  ], "values": {
+    "fit.r2": "0.90",
+    "n": "120",
+    "se_x": "0.50"
+  }}
+],
+```
+
+A file has these fields:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `alias` | yes | The first part of `%alias.name%`. Letters, digits, `_` and `-`, starting with a letter or `_`. Not `id`, `date`, `time`, `timestamp`, `page`, `filename`, `label`, `tooltip`, `placeholder`, `placeholders` or `devdraw`, and nothing that starts with `width`, `height`, `length`, `pagecount` or `pagenumber` |
+| `path` | yes | A `.csv` or `.json` file, relative to the folder of the drawing. Absolute paths are not allowed |
+| `queries` | no | Values taken from a table in the file |
+| `values` | no | The last loaded values by name, always as text, such as `"0.50"` |
+
+**You can write `values` yourself**, with the same text as in the data file. DevDraw replaces all of them when the user reloads the data: it reads a file only then, and only if the user has given it access. `devdraw` never opens data files.
+
+Where the values come from:
+
+- **JSON:** every number, text, `true` and `false` is a value. Its name is its path, such as `fit.r2`. `null` is `NA`. A list of single values is one text, such as `0.10, 0.90`, and a list with one item counts as that item. A list of objects is a table.
+- **CSV:** the file is one table and has no values of its own. Use queries.
+
+A query takes the cells of one column, joined by commas. It has these fields:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `name` | yes | The second part of `%alias.name%` |
+| `table` | no | The path of the table in a JSON file. Leave it out for a CSV file, or for a JSON file that is itself a list |
+| `query` | yes | `column [WHERE conditions] [UNIQUE] [SORT column [ASC\|DESC]]` |
+
+Conditions are joined by `AND` and `OR`, and `AND` binds first. The comparisons are `=`, `!=`, `<`, `<=`, `>` and `>=`. Text needs quotes, and so do column names with spaces: `est WHERE "p value" < 0.05 AND State = "MS" SORT year DESC`. `NA` and empty cells match only `= "NA"` and `= ""`.
+
+In a text:
+
+- A value is shown exactly as it is. Markdown or LaTeX in it has no effect.
+- In an equation, a plain number is set as a number and anything else as text: `$\\beta = %results.n%$`.
+- Only a name whose alias is in `data` is a variable. Other percent signs, such as in `50%`, stay as they are. `\\%` is always a percent sign.
+- A variable without a value is shown as `[missing: results.x]` in red, and the checker warns.
+
 ## Looking at a drawing
 
 `devdraw render` draws a page as PNG, PDF or SVG, so you can see what you made. In an SVG all text is drawn as outlines, so it needs no fonts:
@@ -156,7 +206,9 @@ swift run devdraw render my.devdraw -o my.png
 | Invalid JSON, a control character in a string, a missing or invalid required field, an ID used twice, a connector to a missing shape | Refuses the file | Error |
 | An equation that cannot be typeset | Opens it and shows the source in red | Error |
 | An optional field with an unusable value | Opens it, uses the default and keeps the value in the file | Error |
-| An equation wider than its shape, a character the font lacks | Opens it | Warning |
+| A `data` list with something unusable in it | Opens it without any linked data, and keeps the list in the file | Error |
+| A data file with an absolute path or of another type, a query that cannot be read | Opens it and shows the stored values | Error |
+| An equation wider than its shape, a character the font lacks, a variable without a value | Opens it | Warning |
 
 The exit code is 0 if there are no errors.
 

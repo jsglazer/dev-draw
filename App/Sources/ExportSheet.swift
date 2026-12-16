@@ -56,7 +56,7 @@ struct ExportSheet: View {
 
     private func export() {
         do {
-            let data = try DrawingExporter.data(for: model.page, as: format, ExportOptions(isTransparent: isTransparent, scale: Double(scale)))
+            let data = try DrawingExporter.data(for: model.page, model.variables, as: format, ExportOptions(isTransparent: isTransparent, scale: Double(scale)))
             let name = (model.host?.drawingName ?? "Drawing") + "." + format.rawValue
             problem = nil
             #if os(macOS)

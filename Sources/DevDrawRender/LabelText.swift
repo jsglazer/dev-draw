@@ -100,7 +100,7 @@ public struct LabelTextBuilder {
                 let range = piece.display.clamped(to: paragraph.display)
                 if range.isEmpty { break }
                 switch piece.content {
-                case let .text(run): result.addAttributes(attributes(for: run, in: paragraph.kind), range: NSRange(range))
+                case let .text(run), let .variable(_, run): result.addAttributes(attributes(for: run, in: paragraph.kind), range: NSRange(range))
                 case let .equation(index):
                     if let attachment = attachment(for: composed.label.equations[index], in: paragraph.kind) {
                         result.addAttribute(.attachment, value: attachment, range: NSRange(range))
@@ -155,7 +155,7 @@ public struct LabelTextBuilder {
                                      bold: isHeading(kind) || run.contains(.bold), italic: run.contains(.italic)),
         ]
         var color = run.contains(.link) ? Self.linkColor : style.color
-        if run.contains(.mathError) { color = Self.errorColor }
+        if !run.isDisjoint(with: [.mathError, .missing]) { color = Self.errorColor }
         if run.contains(.marker) { color.alpha *= Self.markerOpacity }
         attributes[.foregroundColor] = PlatformColor(color)
         if !run.isDisjoint(with: [.link, .mathError]) {

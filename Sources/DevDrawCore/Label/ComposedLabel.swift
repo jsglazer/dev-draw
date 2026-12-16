@@ -4,19 +4,24 @@ public struct Reveal: Equatable, Sendable {
     public var line: Int?
     /// Indices of the equations that show their LaTeX.
     public var equations: Set<Int>
+    /// Indices of the variables that show their name instead of their value.
+    public var variables: Set<Int>
 
     public static let none = Reveal(line: nil, equations: [])
 
-    public init(line: Int?, equations: Set<Int>) {
+    public init(line: Int?, equations: Set<Int>, variables: Set<Int> = []) {
         self.line = line
         self.equations = equations
+        self.variables = variables
     }
 
-    /// The reveal for a cursor. An equation counts as holding the cursor when the cursor is inside it or touches either end,
+    /// The reveal for a cursor. An equation or variable counts as holding the cursor when the cursor is inside it or touches either end,
     /// which is what lets the arrow keys walk into it.
     public init(caret: Int, in label: ParsedLabel) {
         line = label.lineIndex(at: caret)
-        equations = Set(label.equations.indices.filter { label.equations[$0].range.lowerBound <= caret && caret <= label.equations[$0].range.upperBound })
+        func touches(_ range: Range<Int>) -> Bool { range.lowerBound <= caret && caret <= range.upperBound }
+        equations = Set(label.equations.indices.filter { touches(label.equations[$0].range) })
+        variables = Set(label.variables.indices.filter { touches(label.variables[$0].range) })
     }
 }
 
@@ -36,6 +41,8 @@ public struct ComposedLabel: Equatable, Sendable {
         case text(RunStyle)
         /// One attachment character standing for an equation, by index into `ParsedLabel.equations`.
         case equation(Int)
+        /// The value of a variable, by index into `ParsedLabel.variables`. It is selected and replaced as a whole.
+        case variable(Int, RunStyle)
         /// A line break that is not in the source, before or after a display equation.
         case insertedBreak
         /// An invisible character that is not in the source, on an otherwise empty line. Without it the text system would set that line in a font and
@@ -182,6 +189,8 @@ private struct Composer {
     var text: [UInt16] = []
     var pieces: [ComposedLabel.Piece] = []
     var paragraphs: [ComposedLabel.Paragraph] = []
+    /// The variables that show their value, by where they start.
+    private let variables: [Int: Int]
     /// Spaces directly before or after a typeset display equation.
     private var besideDisplayEquation: [Bool]
     private var paragraphStart = 0
@@ -194,6 +203,8 @@ private struct Composer {
         self.label = label
         self.reveal = reveal
         isTypeset = label.equations.indices.map { !reveal.equations.contains($0) && canTypeset(label.equations[$0]) }
+        let shown = label.variables.indices.filter { !reveal.variables.contains($0) }
+        variables = Dictionary(uniqueKeysWithValues: shown.map { (label.variables[$0].range.lowerBound, $0) })
         besideDisplayEquation = Array(repeating: false, count: label.units.count)
         for (index, equation) in label.equations.enumerated() where equation.isDisplay && isTypeset[index] {
             var before = equation.range.lowerBound - 1
@@ -234,6 +245,13 @@ private struct Composer {
             }
             if isHidden(position, in: line, isActive: isActive) { position += 1; continue }
             if needsBreak { insertBreak(at: position, kind: .displayEquation); needsBreak = false }
+            if let index = variables[position] {
+                let variable = label.variables[index]
+                let style = variable.value == nil ? label.styles[position].union(.missing) : label.styles[position]
+                append(Array(variable.text.utf16), source: variable.range, content: .variable(index, style))
+                position = variable.range.upperBound
+                continue
+            }
             let shown = displayedUnit(position, in: line, isActive: isActive)
             append(shown, source: position ..< position + 1, content: .text(style(at: position)))
             position += 1
@@ -294,6 +312,13 @@ private struct Composer {
     private mutating func endParagraph(_ kind: ParagraphKind) {
         paragraphs.append(.init(display: paragraphStart ..< text.count, kind: kind))
         paragraphStart = text.count
+    }
+
+    /// Adds something that stands for its source as a whole.
+    private mutating func append(_ units: [UInt16], source: Range<Int>, content: ComposedLabel.Content) {
+        guard !units.isEmpty else { return }
+        pieces.append(.init(source: source, display: text.count ..< text.count + units.count, content: content))
+        text += units
     }
 
     /// Adds one displayed unit, extending the last piece when it simply continues it.

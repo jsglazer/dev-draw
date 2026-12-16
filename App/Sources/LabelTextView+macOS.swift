@@ -112,6 +112,13 @@
             set { setSelectedRange(NSRange(newValue)) }
         }
 
+        /// Writes text at the cursor. Returns false while an input method is in the middle of a word.
+        func insert(_ text: String) -> Bool {
+            guard !isComposing else { return false }
+            insertText(text, replacementRange: selectedRange())
+            return true
+        }
+
         func setTypingAttributes(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
     }
 

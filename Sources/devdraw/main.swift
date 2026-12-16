@@ -101,7 +101,7 @@ func render(_ arguments: RenderArguments) -> Bool {
             }
             page = found
         }
-        let data = try DrawingExporter.data(for: page, as: arguments.format, arguments.options)
+        let data = try DrawingExporter.data(for: page, drawing.variables, as: arguments.format, arguments.options)
         try data.write(to: URL(fileURLWithPath: arguments.output), options: .atomic)
         return true
     } catch {

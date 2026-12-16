@@ -15,6 +15,14 @@
     "version": {
       "const": 1
     },
+    "data": {
+      "description": "Linked data files, with the values that %alias.name% in a text stands for.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/data"
+      },
+      "default": []
+    },
     "pages": {
       "type": "array",
       "minItems": 1,
@@ -481,6 +489,67 @@
           }
         }
       ]
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "alias",
+        "path"
+      ],
+      "properties": {
+        "alias": {
+          "description": "The first part of %alias.name%. Each link has its own. Some names are reserved: FORMAT.md lists them.",
+          "type": "string",
+          "pattern": "^[\\p{L}_][\\p{L}\\p{N}_-]*$"
+        },
+        "path": {
+          "description": "A .csv or .json file, relative to the folder of the drawing.",
+          "type": "string",
+          "pattern": "^[^/].*\\.([cC][sS][vV]|[jJ][sS][oO][nN])$"
+        },
+        "queries": {
+          "description": "Values taken from a table in the file.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/query"
+          },
+          "default": []
+        },
+        "values": {
+          "description": "The last loaded values by name, always as text. DevDraw replaces them when the user reloads the data.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[\\p{L}\\p{N}_-]+(\\.[\\p{L}\\p{N}_-]+)*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+          },
+          "default": {}
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "required": [
+        "name",
+        "query"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[\\p{L}\\p{N}_-]+$"
+        },
+        "table": {
+          "description": "The path of a table in a JSON file. Empty for a CSV file or a JSON file that is itself a list.",
+          "type": "string",
+          "default": ""
+        },
+        "query": {
+          "description": "column [WHERE conditions] [UNIQUE] [SORT column [ASC|DESC]]",
+          "type": "string"
+        }
+      }
     }
   }
 }

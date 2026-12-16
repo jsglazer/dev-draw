@@ -44,8 +44,11 @@ public enum DrawingExporter {
     private static let maxPixels = 100_000_000.0
     private static let paper = RGBA(red: 1, green: 1, blue: 1)
 
-    public static func data(for page: Page, as format: ExportFormat, _ options: ExportOptions = ExportOptions()) throws -> Data {
-        let renderer = DrawingRenderer()
+    /// - Parameter variables: the values stored in the page's drawing.
+    public static func data(
+        for page: Page, _ variables: LabelVariables, as format: ExportFormat, _ options: ExportOptions = ExportOptions(),
+    ) throws -> Data {
+        let renderer = DrawingRenderer(variables: variables)
         guard let content = renderer.bounds(of: page) else { throw ExportError.emptyPage }
         let area = content.insetBy(dx: -options.margin, dy: -options.margin).integral
         switch format {

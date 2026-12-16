@@ -2,7 +2,30 @@ import DevDrawCore
 import DevStyleKit
 import SwiftUI
 
-/// The panel with the looks of what is selected. With several objects it shows the values of the one in front and changes all of them.
+/// The panel beside the page: the looks of what is selected, or the linked data.
+struct InspectorPanel: View {
+    @Environment(\.dsTheme) private var theme
+    @Bindable var model: DocumentModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Panel", selection: $model.inspectorTab) {
+                Text("Style").tag(InspectorTab.style)
+                Text("Data").tag(InspectorTab.data)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding([.horizontal, .top], 12)
+            switch model.inspectorTab {
+            case .style: Inspector(model: model)
+            case .data: DataPanel(model: model, canEdit: true)
+            }
+        }
+        .background(theme.color("panel"))
+    }
+}
+
+/// The looks of what is selected. With several objects it shows the values of the one in front and changes all of them.
 struct Inspector: View {
     @Environment(\.dsTheme) private var theme
     @Bindable var model: DocumentModel

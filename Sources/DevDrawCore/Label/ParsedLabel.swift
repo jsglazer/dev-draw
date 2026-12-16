@@ -1,7 +1,7 @@
 /// One equation found in a label. Ranges count UTF-16 units of the label source, and `range` includes the dollar signs.
 public struct Equation: Hashable, Sendable {
     public let range: Range<Int>
-    /// The LaTeX to typeset: the text between the dollar signs, with every bare `%` escaped.
+    /// The LaTeX to typeset: the text between the dollar signs, with variables replaced by their values and every bare `%` escaped.
     public let latex: String
     public let isDisplay: Bool
 }
@@ -21,6 +21,8 @@ public struct RunStyle: OptionSet, Hashable, Sendable {
     public static let mathSource = RunStyle(rawValue: 1 << 5)
     /// Source of an equation that does not parse.
     public static let mathError = RunStyle(rawValue: 1 << 6)
+    /// Stands in for a variable that has no value.
+    public static let missing = RunStyle(rawValue: 1 << 7)
 }
 
 /// What a source line is. Each source line is one paragraph.
@@ -55,11 +57,15 @@ struct MarkerPair: Equatable {
 
 /// A label's source, taken apart. This is the only place label text is interpreted.
 ///
-/// The order of the steps is fixed: find equations (and code spans, which hide dollar signs), resolve variables (milestone 4 adds this step
-/// between the two), take the equations out, then parse Markdown. Markdown therefore never sees the inside of an equation.
+/// The order of the steps is fixed: find equations (and code spans, which hide dollar signs), resolve variables for where
+/// they are, take the equations out, then parse Markdown. Markdown therefore never sees the inside of an equation or the value of a variable.
 public struct ParsedLabel: Equatable, Sendable {
     public let source: String
     public let equations: [Equation]
+    /// The variables outside equations.
+    public let variables: [VariableReference]
+    /// The names of all variables, also those inside equations.
+    public let variableKeys: Set<String>
     public let lines: [SourceLine]
     let units: [UInt16]
     /// One entry for each source unit.
@@ -68,19 +74,34 @@ public struct ParsedLabel: Equatable, Sendable {
     let pairs: [MarkerPair]
 
     /// Parses a label. The stored `source` is the normalised text.
-    public init(_ text: String) throws(LabelError) {
+    public init(_ text: String, _ values: LabelVariables = .none) throws(LabelError) {
         let length = text.utf16.count
         guard length <= LabelLimits.maxLabelLength else { throw .tooLong(length: length, limit: LabelLimits.maxLabelLength) }
         source = LabelSource.normalized(text)
         let units = Array(source.utf16)
         self.units = units
 
-        let spans = SpanScanner.scan(units)
+        var spans = SpanScanner.scan(units)
+        let references = VariableReference.find(in: units, values)
+        variableKeys = Set(references.map(\.key))
+        var rest = references[...]
+        var outside: [VariableReference] = []
         equations = spans.equations.map { span in
+            while let next = rest.first, next.range.lowerBound < span.range.lowerBound { outside.append(next); rest.removeFirst() }
             let inset = span.isDisplay ? 2 : 1
-            let inner = units[span.range.lowerBound + inset ..< span.range.upperBound - inset]
-            return Equation(range: span.range, latex: MathText.escapingPercents(String(decoding: inner, as: UTF16.self)), isDisplay: span.isDisplay)
+            let inner = span.range.lowerBound + inset ..< span.range.upperBound - inset
+            var latex = ""
+            var position = inner.lowerBound
+            while let next = rest.first, next.range.lowerBound < span.range.upperBound {
+                latex += String(decoding: units[position ..< next.range.lowerBound], as: UTF16.self) + next.latex
+                position = next.range.upperBound
+                rest.removeFirst()
+            }
+            latex += String(decoding: units[position ..< inner.upperBound], as: UTF16.self)
+            return Equation(range: span.range, latex: MathText.escapingPercents(latex), isDisplay: span.isDisplay)
         }
+        variables = outside + rest
+        spans.variables = variables.map(\.range)
         var markdown = MarkdownParser(units: units, spans: spans)
         markdown.parse()
         lines = markdown.lines

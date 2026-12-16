@@ -16,6 +16,8 @@ protocol DocumentHost: AnyObject {
     func saveNow()
 }
 
+enum InspectorTab: Hashable { case style, data }
+
 /// An open drawing as the views see it. All rules about saving and conflicts are in `DrawingSession`; this only connects them to the screen.
 @MainActor
 @Observable
@@ -36,13 +38,21 @@ final class DocumentModel {
     /// Lets taps add to the selection, for a screen without a Shift key.
     var selectsSeveral = false
     var showsExport = false
+    /// The panel beside the page, and which of its two halves is shown.
+    var showsInspector = false
+    var inspectorTab = InspectorTab.style
+    /// What `%alias.name%` in a label stands for.
+    private(set) var variables: LabelVariables
     private(set) var message: Message?
     var zoom: CGFloat = 1
 
     @ObservationIgnored weak var host: (any DocumentHost)?
     /// Whether an input method is in the middle of a word that has not reached the drawing yet.
     @ObservationIgnored var isComposing: () -> Bool = { false }
+    /// Writes text at the cursor of the label that is open. Returns false if none is.
+    @ObservationIgnored var insertIntoLabel: (String) -> Bool = { _ in false }
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private var knownData: [DataLink]
     /// Counts label edits, so that everything typed into a label in one go is one undo step.
     @ObservationIgnored private var labelEdits = 0
     @ObservationIgnored private var drag: CanvasDrag?
@@ -50,13 +60,23 @@ final class DocumentModel {
     /// Draws the page and knows how large the labels are.
     @ObservationIgnored let renderer = DrawingRenderer()
     let preferences: CanvasPreferences
+    /// Reads the linked data files.
+    let data: LinkedData
     /// The middle of the part of the page that is on screen, where pasted text goes.
     @ObservationIgnored var visibleCenter = CGPoint(x: 590, y: 410)
 
-    init(session: DrawingSession, preferences: CanvasPreferences = .shared, now: @escaping () -> Date = Date.init) {
+    init(
+        session: DrawingSession, preferences: CanvasPreferences = .shared, access: DataAccess = .shared, now: @escaping () -> Date = Date.init,
+    ) {
         self.session = session
         self.preferences = preferences
         self.now = now
+        data = LinkedData(access: access)
+        knownData = session.drawing.data
+        variables = session.drawing.variables
+        renderer.variables = variables
+        data.model = self
+        renderer.isOutdated = { [weak data] in data?.isOutdated($0) ?? false }
     }
 
     static func newSession() throws -> DrawingSession { try DrawingSession(DrawingWriter.write(.blank), isNew: true) }
@@ -92,6 +112,11 @@ final class DocumentModel {
     private func sessionChanged() {
         // A drag works on the page as it was. If that has changed, its result would overwrite the change.
         cancelDrag()
+        if session.drawing.data != knownData {
+            knownData = session.drawing.data
+            variables = session.drawing.variables
+            renderer.variables = variables
+        }
         let existing = selection.intersection(page.objects.map(\.id))
         if existing != selection { selection = existing }
         host?.sessionDidChange()

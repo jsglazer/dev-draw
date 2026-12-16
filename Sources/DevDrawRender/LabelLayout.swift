@@ -27,8 +27,8 @@ public final class LabelLayout {
     }
 
     /// Lays out a label's source as it looks when it is not being edited.
-    public convenience init(source: String, style: LabelStyle, width: CGFloat) throws(LabelError) {
-        try self.init(ComposedLabel(ParsedLabel(source), canTypeset: LabelTextBuilder.canTypeset), style: style, width: width)
+    public convenience init(source: String, variables: LabelVariables = .none, style: LabelStyle, width: CGFloat) throws(LabelError) {
+        try self.init(ComposedLabel(ParsedLabel(source, variables), canTypeset: LabelTextBuilder.canTypeset), style: style, width: width)
     }
 
     /// Draws the label into a context whose y axis points down.

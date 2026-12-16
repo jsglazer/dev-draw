@@ -17,6 +17,12 @@ struct SeededGenerator: RandomNumberGenerator {
 struct EditHistoryTests {
     private func start() throws -> Drawing { try #require(DrawingReader.read(Array(DrawingFormatTests.canonical.utf8)).drawing) }
 
+    private func randomData(for drawing: Drawing, number: Int, using random: inout SeededGenerator) -> EditCommand {
+        // An alias that starts with a digit is refused.
+        let alias = ["m", "s", "1"].randomElement(using: &random) ?? "m"
+        return .setData(drawing.data.filter { $0.alias != alias } + [DataFixtures.link(alias, "\(number).csv", ["n": "\(number)"])])
+    }
+
     /// A random command. Some are refused on purpose, such as removing a shape that a connector is attached to.
     private func randomCommand(for drawing: Drawing, number: Int, using random: inout SeededGenerator) throws -> EditCommand {
         let page = try #require(drawing.pages.randomElement(using: &random))
@@ -35,7 +41,7 @@ struct EditHistoryTests {
         case 3, 4:
             return .remove(id: page.objects.randomElement(using: &random)?.id ?? "none")
         case 5:
-            return try .load(Make.drawing(Make.box("loaded\(number)")))
+            return try Bool.random(using: &random) ? .load(Make.drawing(Make.box("loaded\(number)"))) : randomData(for: drawing, number: number, using: &random)
         case 6:
             // Now and then one is missing, which must be refused.
             return .reorder(

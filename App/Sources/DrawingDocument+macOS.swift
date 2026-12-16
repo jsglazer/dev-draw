@@ -31,6 +31,7 @@
 
         private func start(_ session: DrawingSession) {
             let model = DocumentModel(session: session)
+            model.showsInspector = true
             model.host = self
             self.model = model
             undoManager = DocumentUndoManager(model: model)
@@ -145,11 +146,25 @@
         @objc func zoomOut(_: Any?) { model.map { $0.zoom = ZoomRange.step($0.zoom, by: 0.8) } }
         @objc func zoomToActualSize(_: Any?) { model?.zoom = 1 }
         @objc func exportDrawing(_: Any?) { model?.showsExport = true }
+        @objc func reloadData(_: Any?) {
+            guard let data = model?.data else { return }
+            Task {
+                await data.reload()
+                if !data.errors.isEmpty { showData(nil) }
+            }
+        }
+
+        @objc func showData(_: Any?) {
+            model?.inspectorTab = .data
+            model?.showsInspector = true
+        }
+
         @objc func performObjectAction(_ item: NSMenuItem) { (item.representedObject as? ObjectAction).map { model?.perform($0) } }
 
         override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
             switch item.action {
             case #selector(performObjectAction): ((item as? NSMenuItem)?.representedObject as? ObjectAction).flatMap { model?.canPerform($0) } ?? false
+            case #selector(reloadData): model?.data.links.isEmpty == false && model?.data.isReading == false
             case #selector(exportDrawing): model?.page.objects.isEmpty == false
             default: super.validateUserInterfaceItem(item)
             }

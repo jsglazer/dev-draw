@@ -7,6 +7,8 @@ public enum EditCommand: Equatable, Sendable {
     case update(DrawingObject)
     /// Puts the objects of a page in another order, from back to front. The list must hold every object of the page once.
     case reorder(page: String, ids: [String])
+    /// Replaces the links to data files and their stored values.
+    case setData([DataLink])
     /// Replaces the whole drawing, when it was loaded from disk.
     case load(Drawing)
 }
@@ -24,6 +26,8 @@ public enum EditError: Error, Equatable, Sendable {
     case valueOutOfRange(String)
     /// A new order does not hold every object of the page once.
     case incompleteOrder(page: String)
+    /// Two linked files have the same alias, or a name cannot be used.
+    case invalidData(alias: String)
     case label(LabelError)
 }
 
@@ -49,18 +53,31 @@ extension Drawing {
         case let .update(object):
             let (page, index) = try position(of: object.id)
             let old = pages[page].objects[index]
-            if case .shape = old, case .connector = object { throw .unknownObject(object.id) }
-            if case .connector = old, case .shape = object { throw .unknownObject(object.id) }
+            guard old.isConnector == object.isConnector else { throw .unknownObject(object.id) }
             pages[page].objects[index] = try object.validated(on: pages[page])
             return .update(old)
 
         case let .reorder(pageID, ids):
             return try reorder(pageID, ids)
 
+        case let .setData(links):
+            return try set(links)
+
         case let .load(drawing):
             defer { self = drawing }
             return .load(self)
         }
+    }
+
+    private mutating func set(_ links: [DataLink]) throws(EditError) -> EditCommand {
+        for (index, link) in links.enumerated() {
+            let names = link.queries.map(\.name) + link.values.keys
+            guard links[..<index].problem(withNewAlias: link.alias) == nil, names.allSatisfy(DataNames.isPath) else {
+                throw .invalidData(alias: link.alias)
+            }
+        }
+        defer { data = links }
+        return .setData(data)
     }
 
     private mutating func reorder(_ pageID: String, _ ids: [String]) throws(EditError) -> EditCommand {
@@ -152,4 +169,8 @@ private extension RGBA {
         func round(_ component: Double) -> Double { (min(1, max(0, component)) * 255).rounded() / 255 }
         return RGBA(red: round(red), green: round(green), blue: round(blue), alpha: round(alpha))
     }
+}
+
+private extension DrawingObject {
+    var isConnector: Bool { if case .connector = self { true } else { false } }
 }
