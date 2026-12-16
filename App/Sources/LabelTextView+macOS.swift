@@ -1,0 +1,96 @@
+#if os(macOS)
+    import AppKit
+    import DevDrawRender
+
+    /// The text view that appears inside a shape while its label is edited on the Mac. It always runs on TextKit 2.
+    final class LabelTextView: NSTextView {
+        let editor: LabelEditor
+        private let labelUndoManager = LabelUndoManager()
+        /// Called when the user presses Escape.
+        var onFinish: () -> Void = {}
+
+        init(editor: LabelEditor, cursorColor: NSColor) {
+            self.editor = editor
+            super.init(frame: .zero, textContainer: editor.system.container)
+            labelUndoManager.editor = editor
+            delegate = self
+            // Drawings are always on white paper, whatever the app's appearance is.
+            appearance = NSAppearance(named: .aqua)
+            insertionPointColor = cursorColor
+            drawsBackground = false
+            textContainerInset = .zero
+            isHorizontallyResizable = false
+            isVerticallyResizable = false
+            clipsToBounds = false
+            allowsUndo = false
+            isRichText = true
+            importsGraphics = false
+            usesFontPanel = false
+            usesRuler = false
+            usesFindBar = false
+            // Anything that rewrites what was typed would break LaTeX.
+            isAutomaticQuoteSubstitutionEnabled = false
+            isAutomaticDashSubstitutionEnabled = false
+            isAutomaticTextReplacementEnabled = false
+            isAutomaticSpellingCorrectionEnabled = false
+            isAutomaticTextCompletionEnabled = false
+            isAutomaticLinkDetectionEnabled = false
+            isAutomaticDataDetectionEnabled = false
+            isContinuousSpellCheckingEnabled = false
+            isGrammarCheckingEnabled = false
+            smartInsertDeleteEnabled = false
+            inlinePredictionType = .no
+            writingToolsBehavior = .none
+            editor.view = self
+        }
+
+        @available(*, unavailable)
+        required init?(coder _: NSCoder) { nil }
+
+        override var undoManager: UndoManager? { labelUndoManager }
+        @objc func undo(_: Any?) { labelUndoManager.undo() }
+        @objc func redo(_: Any?) { labelUndoManager.redo() }
+
+        override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+            switch item.action {
+            case #selector(undo(_:)): labelUndoManager.canUndo
+            case #selector(redo(_:)): labelUndoManager.canRedo
+            default: super.validateUserInterfaceItem(item)
+            }
+        }
+
+        override func cancelOperation(_: Any?) { onFinish() }
+
+        /// A drag reports every step with `stillSelecting`. The text must not change under the pointer, so the editor hears only about the last one.
+        override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+            super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+            if !stillSelecting { editor.viewSelectionDidChange() }
+        }
+
+        // Copying gives the Markdown and LaTeX source, and only plain text comes in.
+        override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+        override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+
+        override func writeSelection(to pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+            guard type == .string else { return false }
+            return pasteboard.setString(editor.session.sourceText(of: displaySelection), forType: .string)
+        }
+
+        override func paste(_: Any?) { pasteAsPlainText(nil) }
+    }
+
+    extension LabelTextView: LabelEditorView {
+        var isComposing: Bool { hasMarkedText() }
+
+        var displaySelection: Range<Int> {
+            get { Range(selectedRange()) ?? 0 ..< 0 }
+            set { setSelectedRange(NSRange(newValue)) }
+        }
+
+        func setTypingAttributes(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
+    }
+
+    extension LabelTextView: NSTextViewDelegate {
+        func textDidChange(_: Notification) { editor.viewTextDidChange() }
+    }
+#endif

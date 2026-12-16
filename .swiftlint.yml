@@ -1,0 +1,23 @@
+included:
+  - Sources
+  - Tests
+  - App/Sources
+  - App/Tests
+excluded:
+  - .build
+# SwiftFormat decides about these.
+disabled_rules:
+  - trailing_comma
+  - opening_brace
+  # Text from our own encoders and font tables: the failable initializer would only add an error path that cannot happen.
+  - optional_data_string_conversion
+opt_in_rules:
+  - force_unwrapping
+line_length:
+  warning: 160
+  error: 220
+large_tuple:
+  warning: 3
+identifier_name:
+  min_length: 2
+  excluded: [id, i, j, k, n, a, b, c, p, x, y, z]

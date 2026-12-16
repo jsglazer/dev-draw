@@ -1,0 +1,24 @@
+{
+  "originHash" : "2b64add910d922945049c53c56eac936ba868d274e3f5c3a89c2ec6ec3684c42",
+  "pins" : [
+    {
+      "identity" : "devstyle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/jsglazer/devstyle",
+      "state" : {
+        "revision" : "7b077cd5797f01b6376e1c3475e46262cf229617",
+        "version" : "1.0.6"
+      }
+    },
+    {
+      "identity" : "swatex",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PhraseHQ/SwaTex",
+      "state" : {
+        "revision" : "153738a2bcdcb62450ead9ab292989e3de0a449f",
+        "version" : "0.6.0"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -1,0 +1,130 @@
+# XcodeGen spec. Generate with:  cd App && xcodegen generate
+name: DevDraw
+options:
+  bundleIdPrefix: com.jsglazer
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 1
+    DEVELOPMENT_TEAM: PWGXN26URQ
+    CODE_SIGN_STYLE: Automatic
+    GENERATE_INFOPLIST_FILE: NO
+packages:
+  DevDraw:
+    path: ..
+  DevStyleKit:
+    url: https://github.com/jsglazer/devstyle
+    exactVersion: 1.0.6
+targetTemplates:
+  App:
+    type: application
+    sources:
+      - path: Sources
+    dependencies:
+      - package: DevDraw
+        products: [DevDrawCore, DevDrawRender]
+      - package: DevStyleKit
+        product: DevStyleKit
+    settings:
+      base:
+        PRODUCT_NAME: DevDraw
+        PRODUCT_BUNDLE_IDENTIFIER: com.jsglazer.dev-draw
+  # The editor tests run inside the app, because a text view needs a window. They share the package's label fixtures.
+  Tests:
+    type: bundle.unit-test
+    sources:
+      - path: Tests
+      - path: ../Tests/DevDrawRenderTests/LabelFixtures.swift
+      - path: ../Tests/DevDrawRenderTests/Fixtures
+        buildPhase: resources
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.jsglazer.dev-draw.tests
+targets:
+  DevDraw-macOS:
+    templates: [App]
+    platform: macOS
+    settings:
+      base:
+        ENABLE_HARDENED_RUNTIME: YES
+    entitlements:
+      path: Generated/DevDraw-macOS.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.files.bookmarks.app-scope: true
+        # DevStyle: the shared style folder every app reads.
+        com.apple.security.application-groups: [PWGXN26URQ.com.jsglazer.devstyle]
+    info:
+      path: Generated/Info-macOS.plist
+      properties:
+        CFBundleDisplayName: DevDraw
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.graphics-design
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        ITSAppUsesNonExemptEncryption: false
+    scheme:
+      testTargets: [DevDrawTests-macOS]
+  DevDraw-iOS:
+    templates: [App]
+    platform: iOS
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+    info:
+      path: Generated/Info-iOS.plist
+      properties:
+        CFBundleDisplayName: DevDraw
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        ITSAppUsesNonExemptEncryption: false
+    scheme:
+      testTargets: [DevDrawTests-iOS]
+  DevDrawTests-macOS:
+    templates: [Tests]
+    platform: macOS
+    dependencies:
+      - target: DevDraw-macOS
+    settings:
+      base:
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/DevDraw.app/Contents/MacOS/DevDraw
+  DevDrawTests-iOS:
+    templates: [Tests]
+    platform: iOS
+    dependencies:
+      - target: DevDraw-iOS
+    settings:
+      base:
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/DevDraw.app/DevDraw
+  # Taps and types in the real app on an iPad simulator, and keeps a screenshot of each step.
+  DevDrawUITests-iOS:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: DevDraw-iOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.jsglazer.dev-draw.uitests
+schemes:
+  DevDrawUITests-iOS:
+    build:
+      targets:
+        DevDrawUITests-iOS: all
+    test:
+      targets: [DevDrawUITests-iOS]
