@@ -34,7 +34,15 @@ final class DocumentModel {
     private(set) var selection: Set<DrawingObject.ID> = []
     /// What the drag in progress would do if it ended now.
     private(set) var preview: CanvasDrag.Step?
-    var tool = CanvasTool.select { didSet { if tool != .select { endEditing() } } }
+    var tool = CanvasTool.select {
+        didSet {
+            if tool != .select { endEditing() }
+            if tool != .polygon { finishPolygon() }
+        }
+    }
+
+    /// The corners of the polygon that is being drawn.
+    private(set) var corners: [DrawingPoint] = []
     /// Lets taps add to the selection, for a screen without a Shift key.
     var selectsSeveral = false
     var showsExport = false
@@ -79,7 +87,10 @@ final class DocumentModel {
         renderer.isOutdated = { [weak data] in data?.isOutdated($0) ?? false }
     }
 
-    static func newSession() throws -> DrawingSession { try DrawingSession(DrawingWriter.write(.blank), isNew: true) }
+    static func newSession(paper: Paper? = CanvasPreferences.shared.newPaper) throws -> DrawingSession {
+        let drawing = Drawing.blank
+        return try DrawingSession(DrawingWriter.write(drawing.applying([.setPaper(paper, page: drawing.pages[0].id)])), isNew: true)
+    }
 
     /// Only the first page is shown until milestone 6 adds pages.
     var page: Page { session.drawing.pages[0] }
@@ -124,7 +135,15 @@ final class DocumentModel {
 
     func select(_ ids: Set<DrawingObject.ID>) { if ids != selection { selection = ids } }
 
+    /// While a polygon is drawn, undo takes back its last corner.
+    var canUndo: Bool { !corners.isEmpty || session.canUndo }
+
     func undo() {
+        if !corners.isEmpty {
+            corners.removeLast()
+            cancelDrag()
+            return
+        }
         endEditing()
         session.undo()
         sessionChanged()
@@ -172,12 +191,45 @@ final class DocumentModel {
     /// - Returns: what was taken hold of.
     @discardableResult
     func press(at point: CGPoint, unit: Double, reach: Double, modifiers: CanvasDrag.Modifiers = []) -> CanvasDrag {
-        let state = CanvasState(
-            drawing: session.drawing, pageID: page.id, selection: selection, tool: tool, snap: preferences.snapSettings(unit: unit), unit: unit, reach: reach,
-        )
-        let drag = CanvasDrag(state, at: DrawingPoint(point), modifiers: modifiers, labelSize: renderer.labelSize)
+        let drag = CanvasDrag(state(unit: unit, reach: reach), at: DrawingPoint(point), modifiers: modifiers, labelSize: renderer.labelSize)
         self.drag = drag
         return drag
+    }
+
+    private func state(unit: Double, reach: Double) -> CanvasState {
+        var state = CanvasState(
+            drawing: session.drawing, pageID: page.id, selection: selection, tool: tool, snap: preferences.snapSettings(unit: unit), unit: unit, reach: reach,
+        )
+        state.corners = corners
+        return state
+    }
+
+    /// The pointer moves without a button, which shows where the next corner of a polygon would go.
+    func hover(at point: CGPoint, unit: Double, reach: Double, modifiers: CanvasDrag.Modifiers = []) {
+        guard tool == .polygon, drag == nil else { return }
+        let step = CanvasDrag(state(unit: unit, reach: reach), at: DrawingPoint(point), modifiers: modifiers).hover(modifiers: modifiers)
+        if step != preview { preview = step }
+    }
+
+    /// Ends the polygon as an open line where it is. A single corner is dropped.
+    func finishPolygon() {
+        guard !corners.isEmpty else {
+            if drag == nil { cancelDrag() }
+            return
+        }
+        var state = state(unit: 1, reach: 6)
+        state.tool = .polygon
+        corners = []
+        cancelDrag()
+        guard let step = CanvasDrag.finishing(state) else { return }
+        perform(step.commands)
+        select(step.selection)
+        tool = .select
+    }
+
+    func dropPolygon() {
+        corners = []
+        cancelDrag()
     }
 
     func move(to point: CGPoint, modifiers: CanvasDrag.Modifiers = []) {
@@ -191,6 +243,7 @@ final class DocumentModel {
     func release(at point: CGPoint, modifiers: CanvasDrag.Modifiers = []) -> DrawingObject.ID? {
         guard let step = drag?.end(at: DrawingPoint(point), modifiers: modifiers) else { return nil }
         cancelDrag()
+        corners = step.corners
         perform(step.commands)
         select(step.selection.intersection(page.objects.map(\.id)))
         guard let created = step.created, session.drawing.object(created) != nil else { return nil }
@@ -281,7 +334,7 @@ final class DocumentUndoManager: UndoManager {
         disableUndoRegistration()
     }
 
-    override var canUndo: Bool { model?.session.canUndo ?? false }
+    override var canUndo: Bool { model?.canUndo ?? false }
     override var canRedo: Bool { model?.session.canRedo ?? false }
     override func undo() { model?.undo() }
     override func redo() { model?.redo() }

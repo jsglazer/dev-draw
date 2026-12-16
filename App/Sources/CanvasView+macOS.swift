@@ -21,6 +21,7 @@
                 self?.updateVisibleCenter()
                 return self?.textView?.insert(text) == true
             }
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
             fitToPage()
         }
 
@@ -35,8 +36,7 @@
 
         override func draw(_: NSRect) {
             guard let context = NSGraphicsContext.current?.cgContext else { return }
-            let grid = model.preferences.usesGrid ? CanvasPreferences.gridStep : nil
-            model.renderer.draw(model.shownPage, grid: grid, editing: editedLabel(model.editingID, textView), in: context)
+            model.renderer.draw(model.shownPage, grid: model.preferences.grid, editing: editedLabel(model.editingID, textView), in: context)
             CanvasOverlay(model: model, accent: accent.cgColor, unit: unit, handleSize: 8).draw(in: context)
         }
 
@@ -59,11 +59,30 @@
             if model.editingID == nil, textView != nil { removeTextView() }
             textView?.editor.setVariables(model.variables)
             fitToPage()
+            if model.page.paper != shownPaper { showHome() }
             needsDisplay = true
             window?.invalidateCursorRects(for: self)
         }
 
+        private var shownPaper: Paper?
+
+        /// The page's corner goes to the corner of the window, or a page that is smaller than the window to its middle.
+        func showHome() {
+            shownPaper = model.page.paper
+            guard let scroll = enclosingScrollView else { return }
+            let home = model.page.home, size = scroll.contentView.bounds.size
+            func start(_ origin: Double, _ length: Double, _ room: Double) -> Double { room > length ? origin - (room - length) / 2 : origin }
+            self.scroll(CGPoint(x: start(home.x, home.width, size.width), y: model.page.paper == nil ? home.y : start(home.y, home.height, size.height)))
+        }
+
         // MARK: Mouse
+
+        override func mouseMoved(with event: NSEvent) {
+            super.mouseMoved(with: event)
+            guard model.tool == .polygon else { return }
+            model.hover(at: point(event), unit: unit, reach: Self.reach, modifiers: modifiers(event))
+            needsDisplay = true
+        }
 
         private func modifiers(_ event: NSEvent) -> CanvasDrag.Modifiers {
             var modifiers: CanvasDrag.Modifiers = []
@@ -125,14 +144,10 @@
         // MARK: Keyboard and menu
 
         override func keyDown(with event: NSEvent) {
-            let step = event.modifierFlags.contains(.shift) ? 10.0 : 1
             switch event.specialKey {
-            case .delete?, .backspace?, .deleteForward?: model.perform(.delete)
-            case .leftArrow?: model.nudge(x: -step, y: 0)
-            case .rightArrow?: model.nudge(x: step, y: 0)
-            case .upArrow?: model.nudge(x: 0, y: -step)
-            case .downArrow?: model.nudge(x: 0, y: step)
-            case .carriageReturn?, .enter?: editSelected()
+            case .delete?, .backspace?, .deleteForward?: if model.corners.isEmpty { model.perform(.delete) } else { model.undo() }
+            case .leftArrow?, .rightArrow?, .upArrow?, .downArrow?: nudge(event)
+            case .carriageReturn?, .enter?: if model.corners.isEmpty { editSelected() } else { model.finishPolygon() }
             default:
                 if event.keyCode == 53 { return escape() }
                 // Typing on a selected shape writes into it.
@@ -142,8 +157,20 @@
             }
         }
 
+        private func nudge(_ event: NSEvent) {
+            let step = event.modifierFlags.contains(.shift) ? 10.0 : 1
+            switch event.specialKey {
+            case .leftArrow?: model.nudge(x: -step, y: 0)
+            case .rightArrow?: model.nudge(x: step, y: 0)
+            case .upArrow?: model.nudge(x: 0, y: -step)
+            default: model.nudge(x: 0, y: step)
+            }
+        }
+
         private func escape() {
-            if model.preview != nil { model.cancelDrag() } else if model.tool != .select { model.tool = .select } else { model.select([]) }
+            if !model.corners.isEmpty { return model.dropPolygon() }
+            if model.tool == .select, model.preview != nil { return model.cancelDrag() }
+            if model.tool != .select { model.tool = .select } else { model.select([]) }
         }
 
         @discardableResult
@@ -253,7 +280,6 @@
             scroll.contentView = clip
             let canvas = CanvasView(model: model)
             scroll.documentView = canvas
-            canvas.scroll(CGPoint(x: canvas.bounds.minX, y: canvas.bounds.minY))
             scroll.hasVerticalScroller = true
             scroll.hasHorizontalScroller = true
             scroll.allowsMagnification = true
@@ -261,15 +287,19 @@
             scroll.maxMagnification = ZoomRange.maximum
             context.coordinator.observe(scroll)
             // Keys such as Delete and the arrows go to the page from the start.
-            Task { @MainActor in if let window = canvas.window, window.firstResponder === window { window.makeFirstResponder(canvas) } }
+            Task { @MainActor in
+                canvas.showHome()
+                if let window = canvas.window, window.firstResponder === window { window.makeFirstResponder(canvas) }
+            }
             return scroll
         }
 
         func updateNSView(_ scroll: NSScrollView, context _: Context) {
-            scroll.backgroundColor = background
+            // An infinite canvas has no edge, even where the window shows more than can be scrolled to.
+            scroll.backgroundColor = model.page.paper == nil ? .white : background
             guard let canvas = scroll.documentView as? CanvasView else { return }
             // Redraw when any of these changes.
-            _ = (model.session.drawing, model.editingID, model.selection, model.preview, model.tool, model.preferences.usesGrid, model.data.errors)
+            _ = (model.session.drawing, model.editingID, model.selection, model.preview, model.tool, model.preferences.grid, model.data.errors, model.corners)
             canvas.accent = accent
             canvas.modelDidChange()
             if abs(scroll.magnification - zoom) > 0.001 { scroll.magnification = zoom }

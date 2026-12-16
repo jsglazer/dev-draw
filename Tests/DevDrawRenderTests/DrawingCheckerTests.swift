@@ -61,7 +61,7 @@ struct DrawingCheckerTests {
 
 @MainActor
 struct DrawingRendererTests {
-    private func render(_ objects: String) throws -> CGContext {
+    private func render(_ objects: String, grid: Grid? = nil) throws -> CGContext {
         let drawing = try #require(DrawingReader.read(file(objects)).drawing)
         let context = try #require(CGContext(
             data: nil,
@@ -74,7 +74,7 @@ struct DrawingRendererTests {
         ))
         context.translateBy(x: 0, y: 300)
         context.scaleBy(x: 1, y: -1)
-        DrawingRenderer().draw(drawing.pages[0], in: context)
+        DrawingRenderer().draw(drawing.pages[0], grid: grid, in: context)
         return context
     }
 
@@ -87,6 +87,14 @@ struct DrawingRendererTests {
         "{\"id\": \"s\", \"type\": \"\(kind)\", \"x\": 100, \"y\": 100, \"width\": 200, \"height\": 100, \"fill\": \"#FF0000\", \"stroke\": \"none\"\(more)}"
     }
 
+    /// An infinite canvas is white everywhere, and every few lines of its grid one is stronger.
+    @Test func theGridHasStrongLines() throws {
+        let context = try render("", grid: Grid(step: 20, strong: 3))
+        func darkness(_ x: Int) -> Int { (x - 1 ... x + 1).map { 765 - color(context, $0, 30).reduce(0) { $0 + Int($1) } }.reduce(0, +) }
+        #expect(darkness(30) == 0 && darkness(40) > 0 && darkness(60) > darkness(40) && darkness(80) == darkness(40), "\([30, 40, 60, 80].map(darkness))")
+        #expect(color(context, 395, 295) == [255, 255, 255])
+    }
+
     /// The centre is always filled; the top left corner only for shapes that reach into it.
     @Test(arguments: [
         ("rectangle", true),
@@ -95,7 +103,7 @@ struct DrawingRendererTests {
         ("triangle", false),
         ("parallelogram", false),
         ("cylinder", false),
-        ("text", true)
+        ("text", true),
     ])
     func everyKindHasItsOutline(_ kind: String, fillsCorner: Bool) throws {
         let context = try render(shape(kind))

@@ -14,6 +14,8 @@ public struct ExportOptions: Equatable, Sendable {
     public var scale: Double
     /// Space around the drawing, in points.
     public var margin: Double
+    /// Shows the page's paper, with everything that is on it, instead of cutting the picture to the drawing.
+    public var isWholePage = false
 
     public static let scales = 0.1 ... 10.0
 
@@ -28,12 +30,14 @@ public enum ExportError: LocalizedError, Equatable {
     case emptyPage
     case tooLarge(megapixels: Int)
     case failed
+    case noPaper
 
     public var errorDescription: String? {
         switch self {
         case .emptyPage: "The page is empty, so there is nothing to export."
         case let .tooLarge(megapixels): "The picture would have \(megapixels) million pixels. Choose a smaller scale, or export PDF or SVG."
         case .failed: "The drawing could not be exported."
+        case .noPaper: "The page has no size. Choose one in the inspector, or export only the drawing."
         }
     }
 }
@@ -50,7 +54,11 @@ public enum DrawingExporter {
     ) throws -> Data {
         let renderer = DrawingRenderer(variables: variables)
         guard let content = renderer.bounds(of: page) else { throw ExportError.emptyPage }
-        let area = content.insetBy(dx: -options.margin, dy: -options.margin).integral
+        var area = content.insetBy(dx: -options.margin, dy: -options.margin).integral
+        if options.isWholePage {
+            guard let sheet = page.sheet else { throw ExportError.noPaper }
+            area = sheet
+        }
         switch format {
         case .png: return try png(page, area, renderer, options)
         case .pdf: return try pdf(page, area, renderer, options)

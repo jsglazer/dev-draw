@@ -30,10 +30,13 @@ struct ToolStrip: View {
                 divider
                 tool(.line, "Line", "line.diagonal")
                 tool(.arrow, "Arrow", "line.diagonal.arrow")
+                tool(.polygon, "Polygon", "skew")
                 tool(.freeform, "Draw Freehand", "scribble")
                 divider
                 Menu {
-                    ForEach([ObjectAction.editing, ObjectAction.grouping, ObjectAction.order, ObjectAction.alignment], id: \.self) { actions in
+                    ForEach([ObjectAction.editing, ObjectAction.format, ObjectAction.grouping, ObjectAction.order, ObjectAction.alignment],
+                            id: \.self)
+                    { actions in
                         Section { ForEach(actions, id: \.self, content: item) }
                     }
                 } label: {

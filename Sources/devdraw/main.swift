@@ -6,7 +6,7 @@ import Foundation
 
 let usage = """
 Usage: devdraw check FILE...
-       devdraw render FILE -o OUTPUT [--page ID] [--scale NUMBER] [--transparent]
+       devdraw render FILE -o OUTPUT [--page ID] [--scale NUMBER] [--transparent] [--whole-page]
 
 check   Checks DevDraw drawings. Each problem is printed with the ID of the object and how to fix it.
         Exit code: 0 if every file is correct (warnings are allowed), 1 if a file has errors.
@@ -15,6 +15,7 @@ render  Draws one page to OUTPUT, whose name must end in .png, .pdf or .svg. An 
         --page         the ID of the page, or its number from 1. Without it, the first page is drawn.
         --scale        pixels per point in a PNG, from 0.1 to 10. Without it, 2.
         --transparent  leaves out the white background.
+        --whole-page   shows the page's paper instead of cutting the picture to the drawing. The page needs a "paper" size.
         Problems in the drawing are printed, and it is drawn all the same if it can be read.
         Exit code: 0 if the output was written, 1 if not.
 
@@ -53,9 +54,9 @@ func check(_ paths: [String]) -> Bool {
 }
 
 struct RenderArguments {
-    var input: String
-    var output: String
-    var format: ExportFormat
+    var input = ""
+    var output = ""
+    var format = ExportFormat.png
     var page: String?
     var options = ExportOptions()
 
@@ -69,7 +70,7 @@ struct RenderArguments {
             switch argument {
             case "-o", "--output": output = value(of: argument)
             case "--page": page = value(of: argument)
-            case "--transparent": options.isTransparent = true
+            case "--transparent", "--whole-page": setFlag(argument)
             case "--scale":
                 guard let scale = Double(value(of: argument)), ExportOptions.scales.contains(scale) else { misuse("--scale must be a number from 0.1 to 10.") }
                 options.scale = scale
@@ -82,6 +83,10 @@ struct RenderArguments {
             misuse("The name of the output must end in .png, .pdf or .svg.")
         }
         (input, self.output, self.format) = (inputs[0], output, format)
+    }
+
+    private mutating func setFlag(_ name: String) {
+        if name == "--transparent" { options.isTransparent = true } else { options.isWholePage = true }
     }
 }
 

@@ -46,7 +46,7 @@ struct DocumentScreen: View {
                         zoomButtons
                         if canEdit {
                             panelButtons
-                            ToolbarItem(placement: .primaryAction) { styleButton }
+                            ToolbarItem(placement: .primaryAction) { settingsButton }
                         } else {
                             viewerMenu
                         }
@@ -60,7 +60,9 @@ struct DocumentScreen: View {
         VStack(spacing: 0) {
             DiskNotice(model: model)
             if canEdit { ToolStrip(model: model) }
-            Canvas(model: model, zoom: $model.zoom, background: theme.platformColor("bg"), accent: theme.platformColor("accent")).ignoresSafeArea(.keyboard)
+            Canvas(model: model, zoom: $model.zoom, background: theme.platformColor("bg"), accent: theme.platformColor("accent"))
+                .ignoresSafeArea(.keyboard)
+                .ignoresSafeArea(.container, edges: .bottom)
             if model.pageCount > 1 {
                 Text("Showing page 1 of \(model.pageCount)").font(.callout).foregroundStyle(theme.color("muted")).padding(6)
             }
@@ -107,12 +109,12 @@ struct DocumentScreen: View {
     #if os(iOS)
         @ToolbarContentBuilder private var undoButtons: some ToolbarContent {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo).disabled(!model.session.canUndo)
+                Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo).disabled(!model.canUndo)
                 Button("Redo", systemImage: "arrow.uturn.forward", action: model.redo).disabled(!model.session.canRedo)
             }
         }
 
-        private var styleButton: some View { Button("Style", systemImage: "paintpalette") { showsSettings = true } }
+        private var settingsButton: some View { Button("Settings", systemImage: "gearshape") { showsSettings = true } }
 
         /// An iPhone has room for one button.
         private var viewerMenu: some ToolbarContent {
@@ -120,7 +122,7 @@ struct DocumentScreen: View {
                 Menu("More", systemImage: "ellipsis.circle") {
                     exportButton
                     Button("Data", systemImage: "tablecells") { showsData = true }
-                    styleButton
+                    settingsButton
                 }
             }
         }
@@ -136,8 +138,9 @@ struct DocumentScreen: View {
 
         private var settings: some View {
             NavigationStack {
-                Form { DSStyleSettingsSection(store: AppStyle.store, appName: "DevDraw") }
-                    .navigationTitle("Style")
+                SettingsForm(canEdit: canEdit)
+                    .navigationTitle("Settings")
+                    .navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Done") { showsSettings = false } }
             }
         }

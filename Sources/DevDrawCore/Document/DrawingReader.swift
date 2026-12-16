@@ -100,6 +100,9 @@ public enum DrawingReader {
         defer { parent.add(fields.issues) }
         let id = fields.requiredID()
         let name = fields.optional("name", default: nil, expecting: "text") { value -> String?? in value.string.map { .some($0) } }
+        let paper = fields.optional("paper", default: nil, expecting: "a width and a height from 10 to 14400, such as [612, 792]") { value -> Paper?? in
+            FieldReader.point(value, in: Paper.sizes).map { .some(Paper(width: $0.x, height: $0.y)) }
+        }
         fields.use("objects")
         var objects: [DrawingObject] = []
         switch fields["objects"] {
@@ -108,7 +111,7 @@ public enum DrawingReader {
         default: fields.fail("\"objects\" must be a list.")
         }
         guard let id else { return nil }
-        return Page(id: id, name: name, objects: objects, extra: fields.extra)
+        return Page(id: id, name: name, paper: paper, objects: objects, extra: fields.extra)
     }
 
     private static func object(_ value: JSONValue, _ parent: inout FieldReader) -> DrawingObject? {

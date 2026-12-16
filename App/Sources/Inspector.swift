@@ -38,6 +38,7 @@ struct Inspector: View {
             if let connector = last(connectors) { connectorSection(connector) }
             if let object = objects.last { textSection(object) }
             if let shape = last(shapes), objects.count == 1 { frameSection(shape) }
+            pageSection
             canvasSection
         }
         .formStyle(.grouped)
@@ -152,12 +153,22 @@ struct Inspector: View {
     }
 
     private func frameSection(_ shape: DrawingShape) -> some View {
-        Section("Position and size") {
-            NumberRow(name: "X", value: shapeValue("x", shape.x, \.x), range: -100_000 ... 100_000)
-            NumberRow(name: "Y", value: shapeValue("y", shape.y, \.y), range: -100_000 ... 100_000)
-            NumberRow(name: "Width", value: shapeValue("width", shape.width, \.width), range: 1 ... 100_000)
-            NumberRow(name: "Height", value: shapeValue("height", shape.height, \.height), range: 1 ... 100_000)
+        let unit = model.preferences.unit
+        return Section("Position and size") {
+            LengthRow(name: "X", value: shapeValue("x", shape.x, \.x), range: -100_000 ... 100_000, unit: unit)
+            LengthRow(name: "Y", value: shapeValue("y", shape.y, \.y), range: -100_000 ... 100_000, unit: unit)
+            LengthRow(name: "Width", value: shapeValue("width", shape.width, \.width), range: 1 ... 100_000, unit: unit)
+            LengthRow(name: "Height", value: shapeValue("height", shape.height, \.height), range: 1 ... 100_000, unit: unit)
             NumberRow(name: "Angle", value: shapeValue("angle", shape.rotation, \.rotation), range: -360 ... 360)
+        }
+    }
+
+    private var pageSection: some View {
+        Section("Page") {
+            PaperRows(
+                paper: Binding { model.page.paper } set: { model.perform([.setPaper($0, page: model.page.id)], name: "paper") }, unit: model.preferences.unit,
+            )
+            UnitPicker(preferences: model.preferences)
         }
     }
 
@@ -171,31 +182,6 @@ struct Inspector: View {
             #endif
         }
     }
-}
-
-/// A number that can be typed or stepped.
-private struct NumberRow: View {
-    let name: String
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-    var step = 1.0
-
-    var body: some View {
-        LabeledContent(name) {
-            HStack(spacing: 6) {
-                TextField(name, value: limited, format: .number.precision(.fractionLength(0 ... 2)).grouping(.never))
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
-                    .frame(minWidth: 50, maxWidth: 80)
-                #if os(iOS)
-                    .keyboardType(.numbersAndPunctuation)
-                #endif
-                Stepper(name, value: limited, in: range, step: step).labelsHidden()
-            }
-        }
-    }
-
-    private var limited: Binding<Double> { Binding { value } set: { value = min(range.upperBound, max(range.lowerBound, $0)) } }
 }
 
 private struct ColorRow: View {

@@ -91,13 +91,39 @@ extension CanvasDrag {
         return Step(commands: [.insert(.shape(shape), page: page.id, index: .max)], selection: [newID], guides: guides, created: newID)
     }
 
+    /// A click on the first corner closes the polygon. One on the last corner, such as a double click, ends it as an open line.
+    func addCorner(at point: DrawingPoint, _ modifiers: Modifiers) -> Step {
+        let corners = state.corners, near = max(state.reach, 8) * state.unit
+        if let first = corners.first, let last = corners.last {
+            if corners.count > 2, point.distance(to: first) <= near { return polygon(corners, isClosed: true) }
+            if point.distance(to: last) <= near / 2 { return corners.count > 1 ? polygon(corners, isClosed: false) : Step(selection: [], corners: corners) }
+        }
+        let snapper = snapper(excluding: [], modifiers)
+        let place = modifiers.contains(.constrain) ? straightened(point, from: corners.last, modifiers) : snapper.snapped(point)
+        return Step(selection: [], guides: snapper.guides(for: CGRect(origin: place.cgPoint, size: .zero)), corners: corners + [place])
+    }
+
+    private func polygon(_ corners: [DrawingPoint], isClosed: Bool) -> Step {
+        var shape = FreeformLine.shape(id: newID, through: FreeformLine.limited(corners), isClosed: isClosed)
+        shape.isSmooth = false
+        // Like any other shape that has an inside.
+        if isClosed { shape.fill = DrawingDefaults.fill }
+        return Step(commands: [.insert(.shape(shape), page: page.id, index: .max)], selection: [newID], created: newID)
+    }
+
+    /// Ends the polygon where it is.
+    public static func finishing(_ state: CanvasState) -> Step? {
+        guard state.corners.count > 1, let last = state.corners.last else { return nil }
+        return CanvasDrag(state, at: last).polygon(state.corners, isClosed: false)
+    }
+
     func drawFreeform(to point: DrawingPoint, isFinal: Bool) -> Step {
         var points = trail + [point]
         // Ending near the start closes the shape.
         let isClosed = points.count > 8 && point.distance(to: start) < 12 * state.unit
         if isClosed { points.removeLast() }
         points = FreeformLine.simplified(points, tolerance: (isFinal ? 1.5 : 0.5) * state.unit)
-        if points.count > DrawingLimits.maxPoints { points = FreeformLine.thinned(points, to: DrawingLimits.maxPoints) }
+        points = FreeformLine.limited(points)
         guard points.count >= 2 else { return Step(selection: []) }
         let shape = FreeformLine.shape(id: newID, through: points, isClosed: isClosed)
         return Step(commands: [.insert(.shape(shape), page: page.id, index: .max)], selection: [newID], created: newID)

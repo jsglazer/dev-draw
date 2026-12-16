@@ -46,6 +46,17 @@
         "name": {
           "type": "string"
         },
+        "paper": {
+          "description": "[width, height] in points. Without it, the page is an infinite canvas.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 14400
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
         "objects": {
           "description": "From back to front.",
           "type": "array",

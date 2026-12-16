@@ -1,0 +1,115 @@
+import DevDrawCore
+import DevStyleKit
+import SwiftUI
+
+/// The app's settings: a window on the Mac, a sheet on iPad and iPhone.
+struct SettingsForm: View {
+    /// An iPhone only shows drawings, so most of this means nothing there.
+    let canEdit: Bool
+    @Bindable var preferences = CanvasPreferences.shared
+    @State private var editsShortcuts = false
+
+    var body: some View {
+        Form {
+            DSStyleSettingsSection(store: AppStyle.store, appName: "DevDraw")
+            if canEdit {
+                Section("Canvas") {
+                    UnitPicker(preferences: preferences)
+                    Toggle("Grid", isOn: $preferences.usesGrid)
+                    Toggle("Snap to shapes", isOn: $preferences.snapsToShapes)
+                }
+                Section("New drawings") { PaperRows(paper: $preferences.newPaper, unit: preferences.unit) }
+                ShortcutSection(shortcuts: .shared, editsFile: $editsShortcuts)
+            }
+        }
+        .formStyle(.grouped)
+        .sheet(isPresented: $editsShortcuts) { ShortcutEditor(shortcuts: .shared) }
+    }
+}
+
+struct UnitPicker: View {
+    @Bindable var preferences: CanvasPreferences
+
+    var body: some View {
+        Picker("Units", selection: $preferences.unit) {
+            ForEach(MeasureUnit.allCases, id: \.self) { Text("\($0.rawValue.capitalized) (\($0.symbol))").tag($0) }
+        }
+    }
+}
+
+private struct ShortcutSection: View {
+    @Environment(\.dsTheme) private var theme
+    let shortcuts: Shortcuts
+    @Binding var editsFile: Bool
+
+    var body: some View {
+        Section("Keyboard shortcuts") {
+            ForEach(shortcuts.file.problems, id: \.self) { problem in
+                Label { Text(problem) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(theme.color("warning")) }
+            }
+            Button("Edit Shortcuts File…") { editsFile = true }
+            #if os(macOS)
+                Button("Show in Finder") {
+                    if !FileManager.default.fileExists(atPath: shortcuts.url.path) { try? shortcuts.save(shortcuts.standardText) }
+                    NSWorkspace.shared.activateFileViewerSelecting([shortcuts.url])
+                }
+            #endif
+            DisclosureGroup("All commands") {
+                ForEach(AppCommand.all, id: \.id) { entry in LabeledContent(entry.title, value: shortcuts[entry.command]?.symbols ?? "–") }
+            }
+        }
+    }
+}
+
+/// Edits the shortcuts file as text, because a tablet has no text editor of its own.
+private struct ShortcutEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dsTheme) private var theme
+    let shortcuts: Shortcuts
+    @State private var text = ""
+    @State private var problems: [String] = []
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Write shortcuts such as \"cmd+shift+d\", with cmd, shift, alt and ctrl. An empty text means none.")
+                    .font(.callout)
+                    .foregroundStyle(theme.color("muted"))
+                TextEditor(text: $text)
+                    .font(.system(.body, design: .monospaced))
+                    .autocorrectionDisabled()
+                #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                #endif
+                    .accessibilityIdentifier("shortcuts-file")
+                ForEach(problems, id: \.self) { Text($0).font(.callout).foregroundStyle(theme.color("error")) }
+            }
+            .padding()
+            .navigationTitle("Keyboard Shortcuts")
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
+                    ToolbarItem(placement: .automatic) { Button("Standard") { text = shortcuts.standardText } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+                }
+        }
+        #if os(macOS)
+        .frame(width: 520, height: 560)
+        #endif
+        .onAppear { text = shortcuts.text }
+    }
+
+    /// Stays open as long as something is wrong.
+    private func save() {
+        // Keyboards like to make quotation marks curly.
+        text = text.replacing("“", with: "\"").replacing("”", with: "\"")
+        problems = shortcuts.read(text.utf8).problems
+        guard problems.isEmpty else { return }
+        do {
+            try shortcuts.save(text)
+            dismiss()
+        } catch { problems = [error.localizedDescription] }
+    }
+}

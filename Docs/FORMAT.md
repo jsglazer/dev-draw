@@ -45,7 +45,7 @@ swift run devdraw check my.devdraw
 
 ## Units
 
-Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and `x`, `y` is the top left corner of a shape before rotation. The standard sheet runs from 0, 0 to 1180, 820, and grows if objects lie outside it. Numbers are rounded to 2 decimals.
+Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and `x`, `y` is the top left corner of a shape before rotation. A point is 1/72 inch. A page either has a paper size, whose top left corner is 0, 0, or is an infinite canvas; a drawing on one opens with the part from 0, 0 to 1180, 820 in view. Numbers are rounded to 2 decimals.
 
 ## The drawing
 
@@ -62,6 +62,7 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 |---|---|---|
 | `id` | yes | An ID that is used nowhere else in the file |
 | `name` | no | The page's name |
+| `paper` | no | `[width, height]` of the paper, from 10 to 14400. Letter is `[612, 792]`, Legal `[612, 1008]` and Ledger `[792, 1224]`; swap the two for landscape. Without it, the page is an infinite canvas |
 | `objects` | no | Shapes and connectors, from back to front |
 
 ## Shapes
@@ -197,7 +198,7 @@ In a text:
 swift run devdraw render my.devdraw -o my.png
 ```
 
-`--page` takes the ID or number of a page, `--scale` the pixels per point of a PNG, and `--transparent` leaves out the white background.
+`--page` takes the ID or number of a page, `--scale` the pixels per point of a PNG, `--transparent` leaves out the white background, and `--whole-page` shows the whole paper instead of cutting the picture to the drawing.
 
 ## What the checker reports
 

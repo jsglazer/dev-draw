@@ -18,6 +18,11 @@ struct EditHistoryTests {
     private func start() throws -> Drawing { try #require(DrawingReader.read(Array(DrawingFormatTests.canonical.utf8)).drawing) }
 
     private func randomData(for drawing: Drawing, number: Int, using random: inout SeededGenerator) -> EditCommand {
+        if Bool.random(using: &random) {
+            // Now and then too large.
+            let width = Double.random(in: 10 ... 15000, using: &random)
+            return .setPaper(Bool.random(using: &random) ? nil : Paper(width: width, height: 100), page: drawing.pages[0].id)
+        }
         // An alias that starts with a digit is refused.
         let alias = ["m", "s", "1"].randomElement(using: &random) ?? "m"
         return .setData(drawing.data.filter { $0.alias != alias } + [DataFixtures.link(alias, "\(number).csv", ["n": "\(number)"])])
@@ -194,8 +199,8 @@ struct ConnectorPathTests {
     }
 
     @Test func theSheetGrowsToHoldEverything() throws {
-        #expect(try Make.drawing(Make.box("a")).pages[0].area == RotatedRect(x: 0, y: 0, width: 1180, height: 820, degrees: 0))
-        let area = try Make.drawing(Make.box("a").replacing("\"x\": 0", with: "\"x\": -200")).pages[0].area
-        #expect(area == RotatedRect(x: -240, y: -40, width: 1420, height: 860, degrees: 0) || area.x == -240)
+        #expect(try Make.drawing(Make.box("a")).pages[0].home == RotatedRect(x: 0, y: 0, width: 1180, height: 820, degrees: 0))
+        let home = try Make.drawing(Make.box("a").replacing("\"x\": 0", with: "\"x\": -200")).pages[0].home
+        #expect(home == RotatedRect(x: -240, y: -40, width: 1420, height: 860, degrees: 0))
     }
 }

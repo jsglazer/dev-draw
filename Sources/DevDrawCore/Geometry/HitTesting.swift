@@ -2,9 +2,18 @@ import CoreGraphics
 import Foundation
 
 public extension Page {
-    /// The space a page takes on screen: a sheet of the standard size, made larger if objects stick out of it.
+    /// The page's paper, or nil if it is an infinite canvas.
+    var sheet: CGRect? { paper.map { CGRect(x: 0, y: 0, width: $0.width, height: $0.height) } }
+
+    /// How far the canvas can be scrolled. Past the drawing there is always more room, so an infinite canvas has no edge to run into.
     var area: RotatedRect {
-        let sheet = CGRect(x: 0, y: 0, width: 1180, height: 820)
+        let home = home, room = paper == nil ? 2000.0 : 60
+        return RotatedRect(x: home.x - room, y: home.y - room, width: home.width + 2 * room, height: home.height + 2 * room, degrees: 0)
+    }
+
+    /// What a drawing shows when it opens: its paper, or a part of the canvas of a standard size, made larger if objects stick out of it.
+    var home: RotatedRect {
+        let sheet = sheet ?? CGRect(x: 0, y: 0, width: 1180, height: 820)
         let margin = 40.0
         var area = sheet
         for object in objects {

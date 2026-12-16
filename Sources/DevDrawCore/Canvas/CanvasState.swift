@@ -7,6 +7,8 @@ public enum CanvasTool: Hashable, Sendable {
     case arrow
     /// Draws a line along the pointer.
     case freeform
+    /// A shape with straight sides, one click for each corner.
+    case polygon
 }
 
 /// Everything about the canvas that decides what a click or drag does.
@@ -20,6 +22,8 @@ public struct CanvasState: Sendable {
     public var unit: Double
     /// How far beside a line or handle still counts, in points of the screen. Fingers need more than a mouse.
     public var reach: Double
+    /// The corners of the polygon that is being drawn.
+    public var corners: [DrawingPoint] = []
 
     public init(drawing: Drawing, pageID: String, selection: Set<String>, tool: CanvasTool, snap: SnapSettings, unit: Double, reach: Double) {
         self.drawing = drawing

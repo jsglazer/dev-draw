@@ -76,7 +76,10 @@
             canvas.layoutIfNeeded()
             let scroll = try #require(canvas.subviews.compactMap { $0 as? UIScrollView }.first)
             let fitted = scroll.zoomScale
-            #expect(abs(scroll.contentSize.width - 390) < 1)
+            #expect(abs(model.page.home.width * fitted - 390) < 1)
+            // It opens at the top left corner of the drawing.
+            let corner = canvas.convert(CGPoint.zero, to: scroll.subviews[0])
+            #expect(abs(corner.x - model.page.home.x) < 1 && abs(corner.y - model.page.home.y) < 1, "\(corner)")
             canvas.setZoom(1)
             #expect(scroll.zoomScale == fitted)
             canvas.setZoom(fitted)
@@ -127,6 +130,45 @@
             canvas.textView?.insertText("hello")
             canvas.pageTapped(at: CGPoint(x: 1170, y: 10))
             #expect(model.shape("text-1")?.text == "hello")
+        }
+
+        @Test func aPolygonIsDrawnTapByTap() throws {
+            model.tool = .polygon
+            for (x, y) in [(700.0, 600.0), (900, 600), (800, 750)] { canvas.pageTapped(at: CGPoint(x: x, y: y)) }
+            #expect(model.corners.count == 3 && !model.session.canUndo && model.canUndo)
+            model.undo()
+            #expect(model.corners.count == 2)
+            canvas.pageTapped(at: CGPoint(x: 800, y: 750))
+            canvas.pageTapped(at: CGPoint(x: 705, y: 605))
+            let shape = try #require(model.shapes.last)
+            #expect(shape.kind == .path && shape.isClosed && model.selection == [shape.id] && model.tool == .select)
+            // A tap inside opens its text.
+            canvas.pageTapped(at: CGPoint(x: 800, y: 650))
+            canvas.textView?.insertText("inside")
+            #expect(model.shape(shape.id)?.text == "inside")
+        }
+
+        @Test func thePageIsShownWhenItGetsAnotherSize() throws {
+            let scroll = try #require(canvas.subviews.compactMap { $0 as? UIScrollView }.first)
+            scroll.contentOffset = .zero
+            model.perform([.setPaper(Paper.Format.letter.paper, page: model.page.id)])
+            canvas.modelDidChange()
+            let shown = canvas.convert(canvas.bounds, to: scroll.subviews[0])
+            #expect(shown.minX <= model.page.home.x && shown.maxX >= model.page.home.width, "\(shown)")
+        }
+
+        @Test func theKeysFollowTheShortcuts() throws {
+            let commands = try #require(canvas.keyCommands)
+            let duplicate = try #require(commands.first { $0.propertyList as? String == "duplicate" })
+            let action = try #require(duplicate.action)
+            let key = try #require(Shortcuts.shared[.object(.duplicate)])
+            #expect(duplicate.input == key.input && duplicate.modifierFlags == key.flags)
+            let count = model.shapes.count
+            model.select(["empty"])
+            canvas.perform(action, with: duplicate)
+            #expect(model.shapes.count == count + 1)
+            tapTwice(200, 660)
+            #expect(canvas.keyCommands?.contains { $0.input == UIKeyCommand.inputLeftArrow } == false, "The arrows move the cursor of an open label")
         }
 
         @Test func tappingAwayAndUndoEndEditing() throws {

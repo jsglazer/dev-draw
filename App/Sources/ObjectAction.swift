@@ -11,12 +11,14 @@ import Foundation
 /// list.
 enum ObjectAction: Hashable {
     case copy, cut, paste, duplicate, delete, selectAll
+    case copyFormat, pasteFormat
     case group, ungroup
     case layer(Page.Layer)
     case align(Page.Alignment)
     case distributeHorizontally, distributeVertically
 
     static let editing: [ObjectAction] = [.cut, .copy, .paste, .duplicate, .delete, .selectAll]
+    static let format: [ObjectAction] = [.copyFormat, .pasteFormat]
     static let grouping: [ObjectAction] = [.group, .ungroup]
     static let order: [ObjectAction] = Page.Layer.allCases.map(ObjectAction.layer)
     static let alignment: [ObjectAction] = Page.Alignment.allCases.map(ObjectAction.align) + [.distributeHorizontally, .distributeVertically]
@@ -29,6 +31,8 @@ enum ObjectAction: Hashable {
         case .duplicate: "Duplicate Selection"
         case .delete: "Delete"
         case .selectAll: "Select All"
+        case .copyFormat: "Copy Format"
+        case .pasteFormat: "Paste Format"
         case .group: "Group"
         case .ungroup: "Ungroup"
         case .layer(.front): "Bring to Front"
@@ -54,6 +58,8 @@ enum ObjectAction: Hashable {
         case .duplicate: "plus.square.on.square"
         case .delete: "trash"
         case .selectAll: "checkmark.rectangle.stack"
+        case .copyFormat: "paintbrush"
+        case .pasteFormat: "paintbrush.fill"
         case .group: "square.on.square.squareshape.controlhandles"
         case .ungroup: "squareshape.split.2x2"
         case .layer(.front): "square.3.layers.3d.top.filled"
@@ -106,7 +112,8 @@ enum SystemClipboard {
 extension DocumentModel {
     func canPerform(_ action: ObjectAction) -> Bool {
         switch action {
-        case .copy, .cut, .duplicate, .delete, .layer: !selection.isEmpty
+        case .copy, .cut, .duplicate, .delete, .layer, .copyFormat: !selection.isEmpty
+        case .pasteFormat: !selection.isEmpty && preferences.copiedFormat != nil
         case .paste: SystemClipboard.hasText
         case .selectAll: !page.objects.isEmpty
         case .group: selection.count > 1
@@ -129,6 +136,8 @@ extension DocumentModel {
         case .selectAll:
             tool = .select
             select(Set(page.objects.map(\.id)))
+        case .copyFormat: preferences.copiedFormat = page.objects.last { selection.contains($0.id) }.map(ObjectFormat.init)
+        case .pasteFormat: if let format = preferences.copiedFormat { perform(page.changing(selection, format.apply)) }
         default: perform(arranging(action))
         }
     }

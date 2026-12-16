@@ -12,6 +12,8 @@ public struct Drawing: Equatable, Sendable {
 public struct Page: Equatable, Sendable {
     public let id: String
     public internal(set) var name: String?
+    /// Nil for an infinite canvas.
+    public internal(set) var paper: Paper?
     /// From back to front.
     public internal(set) var objects: [DrawingObject]
     var extra: [JSONMember] = []

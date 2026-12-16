@@ -34,8 +34,26 @@ struct CanvasOverlay {
             context.fill(marquee)
             context.stroke(marquee)
         }
+        drawCorners(in: context)
         context.setStrokeColor(Self.guideColor)
         for guide in step?.guides ?? [] { context.strokeLineSegments(between: [guide.from.cgPoint, guide.to.cgPoint]) }
+    }
+
+    /// The polygon so far. Its first corner is a ring, because a click on it closes the shape.
+    private func drawCorners(in context: CGContext) {
+        let corners = model.preview.map(\.corners).flatMap { $0.isEmpty ? nil : $0 } ?? model.corners
+        guard model.tool == .polygon, let first = corners.first else { return }
+        context.addLines(between: corners.map(\.cgPoint))
+        context.setLineWidth(1.5 * unit)
+        context.strokePath()
+        context.setLineWidth(unit)
+        for (index, corner) in corners.enumerated() {
+            let size = handleSize * unit * (index == 0 ? 1.5 : 0.8)
+            let dot = CGRect(x: corner.x - size / 2, y: corner.y - size / 2, width: size, height: size)
+            context.setFillColor(corner == first ? Self.white : accent)
+            context.fillEllipse(in: dot)
+            context.strokeEllipse(in: dot)
+        }
     }
 
     private func outline(_ frame: RotatedRect, in context: CGContext) {

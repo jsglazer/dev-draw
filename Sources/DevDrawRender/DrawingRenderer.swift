@@ -38,10 +38,11 @@ public final class DrawingRenderer {
     public init(variables: LabelVariables = .none) { self.variables = variables }
 
     /// Draws the page for editing: white paper, warning marks and, if wanted, a grid. The y axis of the context points down.
-    public func draw(_ page: Page, grid: Double? = nil, editing: EditedLabel? = nil, in context: CGContext) {
-        let area = page.area
+    ///
+    /// An infinite canvas is white wherever the context shows it.
+    public func draw(_ page: Page, grid: Grid? = nil, editing: EditedLabel? = nil, in context: CGContext) {
         let surface = ContextSurface(context: context)
-        let sheet = CGRect(x: area.x, y: area.y, width: area.width, height: area.height)
+        let sheet = page.sheet ?? context.boundingBoxOfClipPath
         surface.fill(CGPath(rect: sheet, transform: nil), Self.paper)
         if let grid { drawGrid(grid, on: sheet, in: context) }
         usedLayouts = []
@@ -70,10 +71,10 @@ public final class DrawingRenderer {
         }
     }
 
-    private func drawGrid(_ step: Double, on sheet: CGRect, in context: CGContext) {
+    private func drawGrid(_ grid: Grid, on sheet: CGRect, in context: CGContext) {
         let zoom = abs(context.userSpaceToDeviceSpaceTransform.a)
-        // Every fifth line is drawn twice, which makes it stronger. When zoomed out, only those are left, and then none.
-        for step in [step, 5 * step] where step * zoom >= 8 {
+        // Every few lines one is drawn twice, which makes it stronger. When zoomed out, only those are left, and then none.
+        for step in [grid.step, Double(grid.strong) * grid.step] where step * zoom >= 8 {
             let visible = sheet.intersection(context.boundingBoxOfClipPath)
             guard !visible.isEmpty else { return }
             for x in stride(from: (visible.minX / step).rounded(.up) * step, through: visible.maxX, by: step) {

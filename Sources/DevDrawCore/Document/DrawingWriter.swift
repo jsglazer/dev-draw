@@ -21,6 +21,7 @@ public enum DrawingWriter {
         var fields = FieldWriter()
         fields.add("id", .string(page.id))
         if let name = page.name { fields.add("name", .string(name)) }
+        if let paper = page.paper { fields.add("paper", value(of: DrawingPoint(x: paper.width, y: paper.height))) }
         fields.add(extra: page.extra)
         var out = "    {\n"
         for member in fields.members { out += "      " + member.compactText + ",\n" }

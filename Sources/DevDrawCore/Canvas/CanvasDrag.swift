@@ -25,6 +25,8 @@ public struct CanvasDrag: Sendable {
         public var target: String?
         /// The object that was drawn, so that its label can be opened.
         public var created: String?
+        /// The corners of a polygon that is not finished.
+        public var corners: [DrawingPoint] = []
     }
 
     private enum Action {
@@ -36,6 +38,7 @@ public struct CanvasDrag: Sendable {
         case bend(Connector, index: Int)
         case draw(Connector?)
         case freeform
+        case corner
     }
 
     let state: CanvasState
@@ -92,6 +95,9 @@ public struct CanvasDrag: Sendable {
         case .freeform:
             newID = names.take(ShapeKind.path.rawValue)
             action = .freeform
+        case .polygon:
+            newID = names.take(ShapeKind.path.rawValue)
+            action = .corner
         }
         self.selection = selection
         self.wasSelected = wasSelected
@@ -129,6 +135,9 @@ public struct CanvasDrag: Sendable {
 
     // MARK: Moving the pointer
 
+    /// What a click here would do, for a pointer that moves without a button.
+    public func hover(modifiers: Modifiers = []) -> Step { click(modifiers) }
+
     public mutating func move(to point: DrawingPoint, modifiers: Modifiers = []) -> Step {
         if !hasMoved, point.distance(to: start) < 3 * state.unit { return Step(selection: selection) }
         hasMoved = true
@@ -155,6 +164,7 @@ public struct CanvasDrag: Sendable {
             if state.tool != .shape(.text) { box = box.offsetBy(dx: -size.width / 2, dy: -size.height / 2) }
             let shift = snapper(excluding: [], modifiers).shift(for: box)
             return drawn(box.offsetBy(dx: shift.x, dy: shift.y), [])
+        case .corner: return addCorner(at: start, modifiers)
         default:
             return Step(selection: selection)
         }
@@ -175,6 +185,7 @@ public struct CanvasDrag: Sendable {
         case .draw(nil): drawShape(to: point, modifiers)
         case let .draw(connector?): drawConnector(connector, to: point, modifiers)
         case .freeform: drawFreeform(to: point, isFinal: isFinal)
+        case .corner: addCorner(at: point, modifiers)
         }
     }
 

@@ -11,6 +11,7 @@ struct ExportSheet: View {
     let model: DocumentModel
     @AppStorage("exportFormat") private var format = ExportFormat.png
     @AppStorage("exportIsTransparent") private var isTransparent = false
+    @AppStorage("exportIsWholePage") private var isWholePage = false
     @AppStorage("exportScale") private var scale = 2
     @State private var problem: String?
     #if os(iOS)
@@ -49,6 +50,7 @@ struct ExportSheet: View {
             Picker("Format", selection: $format) { ForEach(ExportFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) } }.pickerStyle(.segmented)
             if format == .png { Picker("Size", selection: $scale) { ForEach([1, 2, 3, 4], id: \.self) { Text("\($0)×").tag($0) } } }
             Toggle("Transparent background", isOn: $isTransparent)
+            if model.page.paper != nil { Toggle("Whole page", isOn: $isWholePage) }
             if let problem { Text(problem).foregroundStyle(theme.color("error")) }
         }
         .formStyle(.grouped)
@@ -56,7 +58,9 @@ struct ExportSheet: View {
 
     private func export() {
         do {
-            let data = try DrawingExporter.data(for: model.page, model.variables, as: format, ExportOptions(isTransparent: isTransparent, scale: Double(scale)))
+            var options = ExportOptions(isTransparent: isTransparent, scale: Double(scale))
+            options.isWholePage = isWholePage && model.page.paper != nil
+            let data = try DrawingExporter.data(for: model.page, model.variables, as: format, options)
             let name = (model.host?.drawingName ?? "Drawing") + "." + format.rawValue
             problem = nil
             #if os(macOS)

@@ -1,0 +1,99 @@
+@testable import DevDraw
+import DevDrawCore
+import Foundation
+import Testing
+
+/// The page's size, formats, units and shortcuts, as the app uses them.
+@MainActor
+struct PageTests {
+    private let preferences = CanvasPreferences(defaults: nil)
+
+    private func model(_ text: String = "one") throws -> DocumentModel {
+        try DocumentModel(session: DrawingSession(Array(DrawingText.file(text))), preferences: preferences)
+    }
+
+    @Test func thePaperIsUndoneAndSaved() throws {
+        let model = try model()
+        model.perform([.setPaper(Paper.Format.legal.paper.turned, page: "p")])
+        #expect(model.page.sheet == CGRect(x: 0, y: 0, width: 1008, height: 612))
+        #expect(String(decoding: DrawingWriter.write(model.session.drawing), as: UTF8.self).contains("\"paper\": [1008, 612]"))
+        model.undo()
+        #expect(model.page.paper == nil)
+    }
+
+    @Test func newDrawingsHaveTheChosenPaper() throws {
+        #expect(try DocumentModel.newSession(paper: nil).drawing.pages[0].paper == nil)
+        #expect(try DocumentModel.newSession(paper: Paper.Format.letter.paper).drawing.pages[0].paper == Paper(width: 612, height: 792))
+    }
+
+    @Test func preferencesAreKept() throws {
+        let name = "devdraw-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let first = CanvasPreferences(defaults: defaults)
+        #expect(first.unit == .pixels && first.newPaper == nil)
+        (first.unit, first.newPaper) = (.inches, Paper(width: 300, height: 200))
+        let second = CanvasPreferences(defaults: defaults)
+        #expect(second.unit == .inches && second.newPaper == Paper(width: 300, height: 200))
+        #expect(second.snapSettings(unit: 1).grid == 9)
+        second.newPaper = nil
+        #expect(CanvasPreferences(defaults: defaults).newPaper == nil)
+    }
+
+    @Test func aFormatGoesFromOneDrawingToAnother() throws {
+        let first = try model(), second = try model()
+        first.select(["a"])
+        first.perform(first.page.changing(["a"]) { $0.stroke.width = 7 })
+        #expect(!second.canPerform(.pasteFormat))
+        first.perform(.copyFormat)
+        second.select(["a", "b"])
+        #expect(second.canPerform(.pasteFormat))
+        second.perform(.pasteFormat)
+        #expect(second.shape("a")?.stroke.width == 7 && second.shape("b")?.stroke.width == 7 && second.shape("b")?.label.text == "other")
+        second.undo()
+        #expect(second.shape("a")?.stroke.width != 7 && second.shape("b")?.stroke.width != 7, "one step")
+    }
+
+    @Test func anotherToolEndsThePolygon() throws {
+        let model = try model()
+        func click(_ x: Double, _ y: Double) {
+            model.press(at: CGPoint(x: x, y: y), unit: 1, reach: 6)
+            model.release(at: CGPoint(x: x, y: y))
+        }
+        model.tool = .polygon
+        click(10, 300)
+        model.hover(at: CGPoint(x: 110, y: 300), unit: 1, reach: 6)
+        #expect(model.corners.count == 1 && model.preview?.corners.count == 2)
+        click(110, 300)
+        model.tool = .line
+        #expect(model.corners.isEmpty && model.preview == nil && model.page.objects.count == 3)
+        // A single corner leaves nothing behind.
+        model.tool = .polygon
+        click(10, 300)
+        model.tool = .select
+        #expect(model.page.objects.count == 3 && model.corners.isEmpty)
+    }
+
+    @Test func theShortcutsFileIsFollowed() throws {
+        let folder = try TemporaryFolder()
+        let shortcuts = Shortcuts(url: folder.url.appending(path: "sub/shortcuts.json"))
+        #expect(shortcuts[.object(.duplicate)] == KeyShortcut("d") && shortcuts[.tool(.polygon)] == nil && shortcuts.file.problems.isEmpty)
+        #expect(shortcuts.text == shortcuts.standardText && shortcuts.read(shortcuts.text.utf8).problems.isEmpty, "the standard shortcuts are all allowed")
+        try shortcuts.save(#"{"toolPolygon": "cmd+shift+p"}"#)
+        #expect(shortcuts[.tool(.polygon)] == KeyShortcut("p", [.command, .shift]))
+        try Data(#"{"toolPolygon": "cmd+s", "duplicate": "cmd+u"}"#.utf8).write(to: shortcuts.url)
+        shortcuts.load()
+        #expect(shortcuts.file.problems.count == 1 && shortcuts[.object(.duplicate)] == KeyShortcut("u") && shortcuts[.tool(.polygon)] == nil)
+        try FileManager.default.removeItem(at: shortcuts.url)
+        shortcuts.load()
+        #expect(shortcuts[.object(.duplicate)] == KeyShortcut("d"))
+    }
+
+    @Test func everyCommandHasItsOwnName() {
+        #expect(Set(AppCommand.all.map(\.id)).count == AppCommand.all.count && Set(AppCommand.all.map(\.command)).count == AppCommand.all.count)
+        let standard = AppCommand.all.compactMap(\.standard)
+        #expect(Set(standard).count == standard.count)
+        let arranging = ObjectAction.format + ObjectAction.grouping + ObjectAction.order + ObjectAction.alignment
+        #expect(arranging.allSatisfy { action in AppCommand.all.contains { $0.command == .object(action) && $0.title == action.title } })
+    }
+}

@@ -7,6 +7,8 @@ public enum EditCommand: Equatable, Sendable {
     case update(DrawingObject)
     /// Puts the objects of a page in another order, from back to front. The list must hold every object of the page once.
     case reorder(page: String, ids: [String])
+    /// Gives a page a size, or makes it an infinite canvas.
+    case setPaper(Paper?, page: String)
     /// Replaces the links to data files and their stored values.
     case setData([DataLink])
     /// Replaces the whole drawing, when it was loaded from disk.
@@ -36,11 +38,7 @@ extension Drawing {
     mutating func apply(_ command: EditCommand) throws(EditError) -> EditCommand {
         switch command {
         case let .insert(object, pageID, index):
-            guard let page = pages.firstIndex(where: { $0.id == pageID }) else { throw .unknownPage(pageID) }
-            guard !pages.contains(where: { $0.id == object.id }), self.object(object.id) == nil else { throw .duplicateID(object.id) }
-            let object = try object.validated(on: pages[page])
-            pages[page].objects.insert(object, at: min(max(index, 0), pages[page].objects.count))
-            return .remove(id: object.id)
+            return try insert(object, pageID, index)
 
         case let .remove(id):
             let (page, index) = try position(of: id)
@@ -60,6 +58,9 @@ extension Drawing {
         case let .reorder(pageID, ids):
             return try reorder(pageID, ids)
 
+        case let .setPaper(paper, pageID):
+            return try set(paper, pageID)
+
         case let .setData(links):
             return try set(links)
 
@@ -67,6 +68,27 @@ extension Drawing {
             defer { self = drawing }
             return .load(self)
         }
+    }
+
+    private mutating func insert(_ object: DrawingObject, _ pageID: String, _ index: Int) throws(EditError) -> EditCommand {
+        guard let page = pages.firstIndex(where: { $0.id == pageID }) else { throw .unknownPage(pageID) }
+        guard !pages.contains(where: { $0.id == object.id }), self.object(object.id) == nil else { throw .duplicateID(object.id) }
+        let object = try object.validated(on: pages[page])
+        pages[page].objects.insert(object, at: min(max(index, 0), pages[page].objects.count))
+        return .remove(id: object.id)
+    }
+
+    private mutating func set(_ paper: Paper?, _ pageID: String) throws(EditError) -> EditCommand {
+        guard let page = pages.firstIndex(where: { $0.id == pageID }) else { throw .unknownPage(pageID) }
+        let old = pages[page].paper
+        var new = paper
+        if let paper {
+            // As it will be in the file.
+            new = Paper(width: Precision.round(paper.width), height: Precision.round(paper.height))
+            guard Paper.sizes.contains(paper.width), Paper.sizes.contains(paper.height) else { throw .valueOutOfRange(pageID) }
+        }
+        pages[page].paper = new
+        return .setPaper(old, page: pageID)
     }
 
     private mutating func set(_ links: [DataLink]) throws(EditError) -> EditCommand {

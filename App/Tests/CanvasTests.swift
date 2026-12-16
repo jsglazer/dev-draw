@@ -293,9 +293,66 @@
             let text = String(decoding: DrawingText.file("hello", x: -300), as: UTF8.self)
             let model = try DocumentModel(session: DrawingSession(Array(text.utf8)))
             let canvas = CanvasView(model: model)
-            #expect(canvas.bounds == CGRect(x: -340, y: 0, width: 1520, height: 820))
+            #expect(canvas.bounds == CGRect(x: -2340, y: -2000, width: 5520, height: 4820))
             #expect(canvas.frame.size == canvas.bounds.size)
             #expect(model.object(at: CGPoint(x: -250, y: 120), unit: 1, reach: 6)?.id == "a")
+        }
+    }
+
+    @MainActor
+    extension CanvasTests {
+        @Test func aPolygonIsDrawnClickByClick() throws {
+            model.tool = .polygon
+            for (x, y) in [(700.0, 600.0), (900, 600), (800, 750)] { try press(x: x, y: y) }
+            #expect(model.corners.count == 3 && !model.session.canUndo)
+            try key("\u{7F}", code: 51)
+            #expect(model.corners.count == 2, "Delete takes back a corner")
+            try key("\u{1B}", code: 53)
+            #expect(model.corners.isEmpty && model.tool == .polygon)
+            for (x, y) in [(700.0, 600.0), (900, 600), (800, 750), (702, 603)] { try press(x: x, y: y) }
+            let shape = try #require(model.shapes.last)
+            #expect(shape.isClosed && shape.points.count == 3 && model.tool == .select)
+            // Typing writes into it.
+            try key("i")
+            #expect(model.shape(shape.id)?.text == "i")
+        }
+
+        @Test func theNextSideFollowsThePointer() throws {
+            model.tool = .polygon
+            try press(x: 700, y: 600)
+            try canvas.mouseMoved(with: event(.mouseMoved, 800, 650))
+            #expect(model.preview?.corners.last == DrawingPoint(x: 800, y: 650) && model.corners.count == 1)
+        }
+
+        @Test func theMenuFollowsTheShortcutsFile() throws {
+            let folder = try TemporaryFolder()
+            let shortcuts = Shortcuts(url: folder.url.appending(path: "shortcuts.json"))
+            try shortcuts.save(#"{"toolPolygon": "cmd+shift+p", "duplicate": "", "alignTop": "ctrl+alt+up"}"#)
+            let menu = MainMenu.make()
+            MainMenu.setShortcuts(shortcuts, in: menu)
+            let items = menu.items.compactMap(\.submenu).flatMap(\.items)
+            func item(_ title: String) throws -> NSMenuItem { try #require(items.first { $0.title == title }) }
+            #expect(try item("Polygon").keyEquivalent == "p" && item("Polygon").keyEquivalentModifierMask == [.command, .shift])
+            #expect(try item("Duplicate Selection").keyEquivalent == "")
+            #expect(try item("Align Top").keyEquivalent == "\u{F700}" && item("Align Top").keyEquivalentModifierMask == [.control, .option])
+            #expect(try item("Copy Format").keyEquivalent == "c" && item("Copy").keyEquivalent == "c")
+        }
+
+        @Test func returnEndsAnOpenPolygon() throws {
+            model.tool = .polygon
+            for (x, y) in [(700.0, 600.0), (900, 600)] { try press(x: x, y: y) }
+            try key("\r", code: 36)
+            #expect(model.shapes.last?.isClosed == false && model.shapes.last?.points.count == 2)
+        }
+
+        /// A form has no height of its own, so the window once showed nothing but its title.
+        @Test func theSettingsHaveRoom() throws {
+            let delegate = try #require(NSApp.delegate as? AppDelegate)
+            let before = Set(NSApp.windows)
+            delegate.showSettings(nil)
+            let window = try #require(NSApp.windows.first { $0.title == "Settings" && !before.contains($0) || $0.title == "Settings" })
+            defer { window.close() }
+            #expect(window.frame.width >= 460 && window.frame.height > 400)
         }
     }
 #endif

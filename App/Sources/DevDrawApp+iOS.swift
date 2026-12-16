@@ -42,7 +42,10 @@
         func scene(_: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { open(contexts) }
 
         /// Changes are normally reported at once. This catches any that were missed while the app was in the background.
-        func sceneWillEnterForeground(_: UIScene) { browser.drawing?.checkDisk() }
+        func sceneWillEnterForeground(_: UIScene) {
+            browser.drawing?.checkDisk()
+            Shortcuts.shared.load()
+        }
 
         private func open(_ contexts: Set<UIOpenURLContext>) {
             guard let url = contexts.first?.url else { return }

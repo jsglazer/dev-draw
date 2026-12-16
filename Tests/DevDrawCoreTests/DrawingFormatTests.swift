@@ -32,6 +32,7 @@ struct DrawingFormatTests {
         {
           "id": "one",
           "name": "First \"page\"",
+          "paper": [612, 1008.5],
           "grid": 10,
           "objects": [
             {"id": "a", "type": "rectangle", "x": -10.25, "y": 0, "width": 100, "height": 50.5, "rotation": -15, "fill": "#E3F0FF80", "stroke": "none", "strokeWidth": 3, "dash": "dotted", "radius": 8, "font": "STIX Two Text", "fontSize": 18.5, "align": "right", "textColor": "#112233", "verticalAlign": "bottom", "padding": 0, "group": "g", "tags": ["x"], "text": [
@@ -224,6 +225,19 @@ struct FormatDocumentationTests {
             }
             #expect(Set(listed.map(\.key)) == Set(written.map(\.key)).subtracting([unknown]))
             for member in listed { #expect(guide.contains("| `\(member.key)` |"), "\(member.key)") }
+        }
+    }
+
+    @Test func theSchemaAndTheGuideKnowThePaper() throws {
+        let page = try #require(schema()["$defs"]?["page"]?["properties"])
+        let root = try JSONParser.parse(Array(DrawingFormatTests.canonical.utf8)).root
+        guard case let .object(listed) = page, case let .object(written) = root["pages"]?.array?[0] else { Issue.record("no page"); return }
+        #expect(Set(listed.map(\.key)) == Set(written.map(\.key)).subtracting(["grid"]))
+        #expect(page["paper"]?["items"]?["minimum"]?.double == Paper.sizes.lowerBound && page["paper"]?["items"]?["maximum"]?.double == Paper.sizes.upperBound)
+        let guide = try text("FORMAT.md")
+        for format in Paper.Format.allCases {
+            let size = format.paper
+            #expect(guide.contains("`[\(Int(size.width)), \(Int(size.height))]`") && guide.contains(format.rawValue.capitalized), "\(format)")
         }
     }
 

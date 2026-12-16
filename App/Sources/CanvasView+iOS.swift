@@ -9,7 +9,7 @@
     /// The drawing view is as large as the window and redraws with the current pan and zoom, so it stays sharp without a huge backing store. The scroll
     /// view above it is transparent: it handles the gestures and carries the text view, which it scales along with the page.
     final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
-        fileprivate let model: DocumentModel
+        let model: DocumentModel
         private let drawing: DrawingView
         private let scroll = UIScrollView()
         private let content = UIView()
@@ -23,7 +23,7 @@
         var accent = UIColor.tintColor
 
         /// iPhone is for viewing only.
-        private let canEdit = UIDevice.current.userInterfaceIdiom == .pad
+        let canEdit = UIDevice.current.userInterfaceIdiom == .pad
 
         init(model: DocumentModel) {
             self.model = model
@@ -72,11 +72,27 @@
             scroll.frame = bounds
             if followsWidth, bounds.width > 0, bounds.width != fittedWidth {
                 fittedWidth = bounds.width
-                scroll.zoomScale = min(1.5, max(ZoomRange.minimum, bounds.width / content.bounds.width))
+                scroll.zoomScale = min(1.5, max(ZoomRange.minimum, bounds.width / model.page.home.width))
                 settleZoom()
+                centerContent()
+                showHome()
             }
             centerContent()
             updateDrawing()
+        }
+
+        private var shownPaper: Paper?
+
+        /// The page's corner goes to the corner of the screen, or a page that is smaller than the screen to its middle.
+        private func showHome() {
+            shownPaper = model.page.paper
+            let home = model.page.home, size = bounds.size, zoom = scroll.zoomScale
+            func start(_ origin: Double, _ length: Double, _ room: Double) -> Double { room > length ? origin - (room - length) / 2 : origin }
+            let x = start(home.x, home.width, size.width / zoom)
+            let y = model.page.paper == nil ? home.y : start(home.y, home.height, size.height / zoom)
+            scroll.contentOffset = CGPoint(
+                x: max(-scroll.contentInset.left, (x - content.bounds.minX) * zoom), y: max(-scroll.contentInset.top, (y - content.bounds.minY) * zoom),
+            )
         }
 
         // MARK: Touch
@@ -170,42 +186,9 @@
             scrollToCursor()
         }
 
-        // MARK: Keyboard
-
-        override var canBecomeFirstResponder: Bool { canEdit }
-
-        override var keyCommands: [UIKeyCommand]? {
-            func command(_ input: String, _ modifiers: UIKeyModifierFlags, _ action: Selector) -> UIKeyCommand {
-                let command = UIKeyCommand(input: input, modifierFlags: modifiers, action: action)
-                command.wantsPriorityOverSystemBehavior = true
-                return command
-            }
-            let arrows = [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow]
-            return arrows.flatMap { [command($0, [], #selector(nudge)), command($0, .shift, #selector(nudge))] } + [
-                command("\u{8}", [], #selector(deleteSelection)), command(UIKeyCommand.inputDelete, [], #selector(deleteSelection)),
-                command("d", .command, #selector(duplicateSelection)), command("\r", [], #selector(editSelection)),
-                command(UIKeyCommand.inputEscape, [], #selector(escape)),
-            ]
-        }
-
-        override func copy(_: Any?) { model.perform(.copy) }
-        override func cut(_: Any?) { model.perform(.cut) }
-        override func paste(_: Any?) { model.perform(.paste) }
-        override func selectAll(_: Any?) { model.perform(.selectAll) }
-
-        override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-            switch action {
-            case #selector(copy(_:)): model.canPerform(.copy)
-            case #selector(cut(_:)): model.canPerform(.cut)
-            case #selector(paste(_:)): model.canPerform(.paste)
-            case #selector(selectAll(_:)): model.canPerform(.selectAll)
-            default: super.canPerformAction(action, withSender: sender)
-            }
-        }
-
         // MARK: Labels
 
-        fileprivate func beginEditing(_ object: DrawingObject) {
+        func beginEditing(_ object: DrawingObject) {
             guard let spot = LabelSpot(object, on: model.page),
                   let editor = try? LabelEditor(source: spot.label.text, variables: model.variables, style: spot.label.style, width: spot.width) else { return }
             let view = LabelTextView(editor: editor, cursorColor: .systemBlue)
@@ -269,6 +252,7 @@
             textView?.editor.setVariables(model.variables)
             fitToPage()
             centerContent()
+            if fittedWidth > 0, model.page.paper != shownPaper { showHome() }
             updateDrawing()
         }
 
@@ -317,56 +301,6 @@
             let visible = convert(bounds, to: content)
             model.visibleCenter = CGPoint(x: visible.midX, y: visible.midY)
             drawing.setNeedsDisplay()
-        }
-    }
-
-    /// What the keys of a keyboard do.
-    private extension CanvasView {
-        @objc func nudge(_ command: UIKeyCommand) {
-            let step = command.modifierFlags.contains(.shift) ? 10.0 : 1
-            switch command.input {
-            case UIKeyCommand.inputLeftArrow: model.nudge(x: -step, y: 0)
-            case UIKeyCommand.inputRightArrow: model.nudge(x: step, y: 0)
-            case UIKeyCommand.inputUpArrow: model.nudge(x: 0, y: -step)
-            default: model.nudge(x: 0, y: step)
-            }
-        }
-
-        @objc func deleteSelection() { model.perform(.delete) }
-        @objc func duplicateSelection() { model.perform(.duplicate) }
-        @objc func escape() { if model.tool != .select { model.tool = .select } else { model.select([]) } }
-        @objc func editSelection() {
-            if model.selection.count == 1, let object = model.selection.first.flatMap(model.session.drawing.object) { beginEditing(object) }
-        }
-    }
-
-    private final class DrawingView: UIView {
-        private let model: DocumentModel
-        var origin = CGPoint.zero
-        var zoom: CGFloat = 1
-        var editedLabel: DrawingRenderer.EditedLabel?
-        /// Nil on a device that only shows drawings.
-        var accent: UIColor?
-
-        init(model: DocumentModel) {
-            self.model = model
-            super.init(frame: .zero)
-            isOpaque = false
-            contentMode = .redraw
-        }
-
-        @available(*, unavailable)
-        required init?(coder _: NSCoder) { nil }
-
-        override func draw(_: CGRect) {
-            guard let context = UIGraphicsGetCurrentContext() else { return }
-            context.translateBy(x: origin.x, y: origin.y)
-            context.scaleBy(x: zoom, y: zoom)
-            let grid = accent != nil && model.preferences.usesGrid ? CanvasPreferences.gridStep : nil
-            model.renderer.draw(model.shownPage, grid: grid, editing: editedLabel, in: context)
-            if let accent {
-                CanvasOverlay(model: model, accent: accent.resolvedColor(with: traitCollection).cgColor, unit: 1 / zoom, handleSize: 12).draw(in: context)
-            }
         }
     }
 #endif

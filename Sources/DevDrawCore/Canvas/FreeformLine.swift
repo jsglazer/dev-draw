@@ -34,6 +34,11 @@ enum FreeformLine {
         return zip(points, keep).filter(\.1).map(\.0)
     }
 
+    /// At most as many points as a path may have.
+    static func limited(_ points: [DrawingPoint]) -> [DrawingPoint] {
+        points.count > DrawingLimits.maxPoints ? thinned(points, to: DrawingLimits.maxPoints) : points
+    }
+
     static func thinned(_ points: [DrawingPoint], to count: Int) -> [DrawingPoint] {
         (0 ..< count).map { points[$0 * (points.count - 1) / (count - 1)] }
     }

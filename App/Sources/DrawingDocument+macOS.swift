@@ -142,32 +142,14 @@
 
         // MARK: Menu
 
-        @objc func zoomIn(_: Any?) { model.map { $0.zoom = ZoomRange.step($0.zoom, by: 1.25) } }
-        @objc func zoomOut(_: Any?) { model.map { $0.zoom = ZoomRange.step($0.zoom, by: 0.8) } }
-        @objc func zoomToActualSize(_: Any?) { model?.zoom = 1 }
-        @objc func exportDrawing(_: Any?) { model?.showsExport = true }
-        @objc func reloadData(_: Any?) {
-            guard let data = model?.data else { return }
-            Task {
-                await data.reload()
-                if !data.errors.isEmpty { showData(nil) }
-            }
-        }
-
-        @objc func showData(_: Any?) {
-            model?.inspectorTab = .data
-            model?.showsInspector = true
-        }
-
-        @objc func performObjectAction(_ item: NSMenuItem) { (item.representedObject as? ObjectAction).map { model?.perform($0) } }
+        @objc func performCommand(_ item: NSMenuItem) { (item.representedObject as? AppCommand).map { model?.perform($0) } }
 
         override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-            switch item.action {
-            case #selector(performObjectAction): ((item as? NSMenuItem)?.representedObject as? ObjectAction).flatMap { model?.canPerform($0) } ?? false
-            case #selector(reloadData): model?.data.links.isEmpty == false && model?.data.isReading == false
-            case #selector(exportDrawing): model?.page.objects.isEmpty == false
-            default: super.validateUserInterfaceItem(item)
-            }
+            guard item.action == #selector(performCommand) else { return super.validateUserInterfaceItem(item) }
+            let command = (item as? NSMenuItem)?.representedObject as? AppCommand
+            // The menu shows which tool is in use.
+            if case let .tool(tool) = command { (item as? NSMenuItem)?.state = model?.tool == tool ? .on : .off }
+            return command.flatMap { model?.canPerform($0) } ?? false
         }
     }
 #endif

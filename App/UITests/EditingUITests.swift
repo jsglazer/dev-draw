@@ -64,6 +64,23 @@ final class EditingUITests: XCTestCase {
         at(0.14, 0.35).press(forDuration: 0.1, thenDragTo: at(0.2, 0.6))
         keepScreenshot("4-moved")
 
+        app.buttons["Polygon"].firstMatch.tap()
+        for (x, y) in [(0.3, 0.55), (0.4, 0.6), (0.33, 0.8)] { at(x, y).tap() }
+        keepScreenshot("4b-corners")
+        at(0.3, 0.55).tap()
+        XCTAssertTrue(app.buttons["Select"].firstMatch.isSelected, "The polygon is closed")
+        keepScreenshot("4c-polygon")
+
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Edit Shortcuts File…"].firstMatch.waitForExistence(timeout: 5))
+        keepScreenshot("4d-settings")
+        app.buttons["Edit Shortcuts File…"].firstMatch.tap()
+        XCTAssertTrue(app.textViews["shortcuts-file"].firstMatch.waitForExistence(timeout: 5))
+        keepScreenshot("4e-shortcuts")
+        app.buttons["Cancel"].firstMatch.tap()
+        app.navigationBars["Settings"].buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: 5))
+
         app.buttons["Export"].firstMatch.tap()
         XCTAssertTrue(app.switches["Transparent background"].firstMatch.waitForExistence(timeout: 5))
         keepScreenshot("5-export")

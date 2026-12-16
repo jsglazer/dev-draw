@@ -2,17 +2,19 @@
 
 A drawing app for Mac and iPad in which every label is Markdown with LaTeX math. It is native Swift: no web view and no JavaScript.
 
-**Status: milestone 4 of 6, variables.** You can draw, connect, arrange and export on Mac and iPad, and fill labels with values from data files. On iPhone you can view, reload data and export.
+**Status: milestone 4 of 6, variables, with page setup, units and shortcuts.** You can draw, connect, arrange and export on Mac and iPad, and fill labels with values from data files. On iPhone you can view, reload data and export.
 
 ## What works now
 
 **Drawing**
 
-- Rectangle, rounded rectangle, ellipse, diamond, triangle, parallelogram, cylinder, text, line, arrow and freehand path.
+- Rectangle, rounded rectangle, ellipse, diamond, triangle, parallelogram, cylinder, text, line, arrow, polygon and freehand path.
+- Polygon: click for each corner, then click the first one to close it. Click the last corner again, or press Return, to leave it open. Delete takes back a corner and Esc drops the polygon. Like every shape it has a line, a fill and text.
 - Select one or several objects, move, resize, rotate, group, align, distribute, and change which is in front.
 - Objects snap to the grid and to the edges and centres of others, and guides show what they line up with.
 - Connectors stay attached when a shape moves, at a fixed point or at whichever side is nearest. They run straight, at right angles or curved, and can have bends and a label.
 - The inspector sets fill, line and text colours, each with its own transparency, and line width, dash, arrowheads, corner radius, font and alignment.
+- Copy Format (⌥⌘C) and Paste Format (⌥⌘V) give the looks of one object to others, also in another drawing.
 
 | | Mac | iPad |
 |---|---|---|
@@ -22,6 +24,12 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 | Scroll | Scroll as usual | One finger where nothing is selected, or two anywhere |
 | No snapping | Hold ⌘ | Switch it off in the inspector |
 | Keep proportions or direction | Hold ⇧ | Hold ⇧ on a keyboard |
+
+**Page, units and settings**
+
+- A drawing is an infinite canvas or a page: Letter, Legal, Ledger or any size of your own, upright or wide. It can be changed at any time in the inspector, and the settings decide what new drawings start with.
+- Positions, sizes and the grid are in pixels, inches, centimetres or millimetres. Files always hold points (1/72 inch), so the unit changes nothing in a drawing.
+- Keyboard shortcuts are in a file, `shortcuts.json`, with one line per command, such as `"toolPolygon": "cmd+shift+p"`. The settings open it, show every command, and say what is wrong with it. Shortcuts that all apps share, such as ⌘S, cannot be changed.
 
 **Variables**
 
@@ -36,6 +44,7 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 **Export**
 
 - PNG, PDF and SVG, with or without a background. Text and equations are outlines in PDF and SVG, so they look the same everywhere and need no fonts. Emoji are the only images.
+- The picture is cut to the drawing, or shows the whole page if it has a size.
 
 **Files**
 
@@ -72,14 +81,14 @@ It exits with 0 if there are no errors (warnings are allowed), 1 if there are er
 swift run devdraw render drawing.devdraw -o drawing.svg
 ```
 
-The output's extension chooses PNG, PDF or SVG. `--transparent` leaves out the background, `--scale N` sets the size of a PNG and `--page ID` picks a page. Variables get the values that are stored in the drawing; data files are never opened. It opens no window and writes only the output file. The exit codes are those of `check`.
+The output's extension chooses PNG, PDF or SVG. `--transparent` leaves out the background, `--whole-page` shows the whole page instead of cutting the picture to the drawing, `--scale N` sets the size of a PNG and `--page ID` picks a page. Variables get the values that are stored in the drawing; data files are never opened. It opens no window and writes only the output file. The exit codes are those of `check`.
 
 ## Planned
 
 1. Text and math proof on Mac and iPad (done)
 2. File format, undo, reloading after outside changes, command-line checker (done)
 3. Shapes, selection, snapping, connectors, export (done)
-4. Variables filled from data files (this version)
+4. Variables filled from data files, then page setup, units, polygons, format copying and shortcuts (this version)
 5. Equation library
 6. Ink, pages, reusable shapes and styles
 
@@ -115,7 +124,7 @@ DEVDRAW_RECORD_GEOMETRY=$PWD/Tests/DevDrawRenderTests/Fixtures/label-geometry.js
 
 | Folder | Contents |
 |---|---|
-| `Sources/DevDrawCore` | The drawing format, edit commands, undo, conflict handling, label parsing, data files and queries, and the geometry of selecting, dragging, snapping and connecting. No UI frameworks. |
+| `Sources/DevDrawCore` | The drawing format, edit commands, undo, conflict handling, label parsing, data files and queries, shortcuts, and the geometry of selecting, dragging, snapping and connecting. No UI frameworks. |
 | `Sources/DevDrawMath` | LaTeX typesetting. The only module that uses SwaTex. |
 | `Sources/DevDrawRender` | Fonts, TextKit 2 layout, drawing, export and the checker. The canvas and the editor share it. |
 | `Sources/devdraw` | The command-line tool: `check` and `render`. |

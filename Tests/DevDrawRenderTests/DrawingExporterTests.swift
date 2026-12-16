@@ -44,6 +44,20 @@ struct DrawingExporterTests {
         return try #require(CGPDFDocument(provider)?.page(at: 1))
     }
 
+    @Test func aWholePageHasTheSizeOfItsPaper() throws {
+        var options = ExportOptions(scale: 1)
+        options.isWholePage = true
+        #expect(throws: ExportError.noPaper) { try DrawingExporter.data(for: page(), .none, as: .png, options) }
+        let text = "{\"format\": \"devdraw\", \"version\": 1, \"pages\": [{\"id\": \"p\", \"paper\": [792, 612], \"objects\": [\(Self.objects)]}]}"
+        let page = try #require(DrawingReader.read(Array(text.utf8)).drawing).pages[0]
+        let picture = try image(DrawingExporter.data(for: page, .none, as: .png, options))
+        #expect(picture.width == 792 && picture.height == 612)
+        #expect(try pdfPage(DrawingExporter.data(for: page, .none, as: .pdf, options)).getBoxRect(.mediaBox) == CGRect(x: 0, y: 0, width: 792, height: 612))
+        #expect(try svg(page, options).contains("viewBox=\"0 0 792 612\""))
+        options.isWholePage = false
+        #expect(try image(DrawingExporter.data(for: page, .none, as: .png, options)).width < 600)
+    }
+
     @Test func svgNeedsNoFontsAndHoldsNoPictures() throws {
         let text = try svg(page())
         for word in ["<text", "font", "<image", "<style", "http://www.w3.org/1999/xlink"] { #expect(!text.contains(word), "\(word)") }
