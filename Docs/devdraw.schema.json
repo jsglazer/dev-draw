@@ -84,6 +84,7 @@
             "triangle",
             "parallelogram",
             "cylinder",
+            "path",
             "text"
           ]
         },
@@ -115,6 +116,32 @@
           "minimum": -360,
           "maximum": 360,
           "default": 0
+        },
+        "points": {
+          "description": "Only for a path, where it is required: its corners as fractions of the frame, from [0, 0] at the top left to [1, 1] at the bottom right.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 2,
+          "maxItems": 5000
+        },
+        "closed": {
+          "description": "Only for a path: joins the last corner to the first.",
+          "type": "boolean",
+          "default": false
+        },
+        "smooth": {
+          "description": "Only for a path: draws a curve through the points.",
+          "type": "boolean",
+          "default": false
         },
         "fill": {
           "description": "Colour of the inside, or \"none\".",
@@ -202,9 +229,26 @@
           "maximum": 10000,
           "default": 10
         },
+        "group": {
+          "description": "Objects of a page with the same group name are selected and moved together.",
+          "type": "string",
+          "minLength": 1
+        },
         "text": {
           "$ref": "#/$defs/text"
         }
+      },
+      "if": {
+        "properties": {
+          "type": {
+            "const": "path"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "points"
+        ]
       }
     },
     "textShape": {
@@ -224,6 +268,14 @@
         },
         "padding": {
           "default": 0
+        }
+      }
+    },
+    "pathShape": {
+      "description": "Defaults that differ for shapes of type \"path\".",
+      "properties": {
+        "fill": {
+          "default": "none"
         }
       }
     },
@@ -256,7 +308,17 @@
           "items": {
             "$ref": "#/$defs/point"
           },
-          "default": []
+          "default": [],
+          "maxItems": 5000
+        },
+        "route": {
+          "description": "Straight lines, only horizontal and vertical lines, or a curve.",
+          "enum": [
+            "straight",
+            "elbow",
+            "curved"
+          ],
+          "default": "straight"
         },
         "stroke": {
           "description": "Colour of the line, or \"none\".",
@@ -323,6 +385,11 @@
         "textColor": {
           "$ref": "#/$defs/color",
           "default": "#000000"
+        },
+        "group": {
+          "description": "Objects of a page with the same group name are selected and moved together.",
+          "type": "string",
+          "minLength": 1
         },
         "text": {
           "$ref": "#/$defs/text"

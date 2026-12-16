@@ -136,12 +136,25 @@ public enum DrawingReader {
         guard let id, let x, let y, let width, let height else { return nil }
         var shape = DrawingShape(id: id, kind: kind, x: x, y: y, width: width, height: height)
         shape.rotation = fields.number("rotation", default: shape.rotation, in: DrawingLimits.rotation)
+        if kind == .path {
+            fields.use("points")
+            guard let points = fields["points"].flatMap({ FieldReader.points($0, in: DrawingLimits.fraction, digits: Precision.fractions) }),
+                  points.count >= 2
+            else {
+                fields.fail("\"points\" is required for a path and must be a list of 2 to \(DrawingLimits.maxPoints) points, each of two numbers from 0 to 1.")
+                return nil
+            }
+            shape.points = points
+            shape.isClosed = fields.flag("closed", default: false)
+            shape.isSmooth = fields.flag("smooth", default: false)
+        }
         shape.fill = fields.paint("fill", default: shape.fill)
         shape.stroke = stroke(shape.stroke, &fields)
         shape.radius = fields.number("radius", default: shape.radius, in: DrawingLimits.distance)
         shape.label = label(shape.label, &fields)
         shape.verticalAlignment = fields.choice("verticalAlign", default: shape.verticalAlignment)
         shape.padding = fields.number("padding", default: shape.padding, in: DrawingLimits.distance)
+        shape.group = fields.group()
         shape.extra = fields.extra
         return shape
     }
@@ -151,15 +164,15 @@ public enum DrawingReader {
         let to = connectorEnd("to", &fields)
         guard let id, let from, let to else { return nil }
         var connector = Connector(id: id, from: from, to: to)
-        connector.points = fields.optional("points", default: [], expecting: "a list of points such as [[100, 50], [100, 200]]") { value in
-            guard let items = value.array else { return nil }
-            let points = items.compactMap { FieldReader.point($0, in: DrawingLimits.coordinate) }
-            return points.count == items.count ? points : nil
+        connector.points = fields.optional("points", default: [], expecting: "a list of points such as [[100, 50], [100, 200]]") {
+            FieldReader.points($0, in: DrawingLimits.coordinate)
         }
+        connector.routing = fields.choice("route", default: connector.routing)
         connector.stroke = stroke(connector.stroke, &fields)
         connector.startArrow = fields.choice("startArrow", default: connector.startArrow)
         connector.endArrow = fields.choice("endArrow", default: connector.endArrow)
         connector.label = label(connector.label, &fields)
+        connector.group = fields.group()
         connector.extra = fields.extra
         return connector
     }

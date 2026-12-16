@@ -1,5 +1,6 @@
 import CoreText
 import DevDrawCore
+import DevDrawMath
 import Foundation
 
 #if canImport(AppKit)
@@ -82,6 +83,9 @@ public final class LabelLayout {
         public let positions: [CGPoint]
         /// The character in the displayed text that each glyph comes from.
         public let characters: [Int]
+        let color: CGColor
+        /// From the left to the right end of the run, if it is underlined.
+        let underline: CGRect?
     }
 
     /// The text's glyphs, for exporting outlines. Core Text only names the glyphs of lines TextKit has already laid out: each stretch between tabs
@@ -139,11 +143,52 @@ public final class LabelLayout {
             CTRunGetGlyphs(run, CFRange(location: 0, length: 0), &glyphs)
             CTRunGetPositions(run, CFRange(location: 0, length: 0), &offsets)
             CTRunGetStringIndices(run, CFRange(location: 0, length: 0), &indices)
+            let start = CGPoint(x: placedLine.origin.x + placed.x, y: placedLine.origin.y + line.glyphOrigin.y)
+            var underline: CGRect?
+            if attributes[NSAttributedString.Key.underlineStyle] != nil {
+                let width = CTRunGetTypographicBounds(run, CFRange(location: 0, length: 0), nil, nil, nil)
+                let thickness = CTFontGetUnderlineThickness(font as CTFont)
+                underline = CGRect(
+                    x: start.x + offsets[0].x, y: start.y - CTFontGetUnderlinePosition(font as CTFont) - thickness / 2, width: width, height: thickness,
+                )
+            }
             return GlyphRun(
                 font: font as CTFont, glyphs: glyphs,
-                positions: offsets.map { CGPoint(x: placedLine.origin.x + placed.x + $0.x, y: placedLine.origin.y + line.glyphOrigin.y - $0.y) },
+                positions: offsets.map { CGPoint(x: start.x + $0.x, y: start.y - $0.y) },
                 characters: indices.map { placedLine.start + range.location + $0 },
+                color: (attributes[NSAttributedString.Key.foregroundColor] as? PlatformColor)?.cgColor ?? .make(.black),
+                underline: underline,
             )
         }
+    }
+
+    // MARK: Outlines
+
+    /// The label as outlines that need no font, in the same place where `draw` puts it.
+    func parts(at origin: CGPoint) -> [OutlinePart] {
+        let text = glyphRuns().flatMap { run -> [OutlinePart] in
+            let path = CGMutablePath()
+            var pictures: [OutlinePart] = []
+            let isPicture = CTFontGetSymbolicTraits(run.font).contains(.traitColorGlyphs)
+            for (glyph, position) in zip(run.glyphs, run.positions) {
+                let point = CGPoint(x: origin.x + position.x, y: origin.y + position.y)
+                var flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: point.x, ty: point.y)
+                if isPicture {
+                    pictures.append(.picture(run.font, glyph, at: point))
+                } else if let outline = CTFontCreatePathForGlyph(run.font, glyph, &flip) {
+                    path.addPath(outline)
+                }
+            }
+            let underline = run.underline.map { OutlinePart.fill(CGPath(rect: $0.offsetBy(dx: origin.x, dy: origin.y), transform: nil), run.color) }
+            return (path.isEmpty ? [] : [.fill(path, run.color)]) + [underline].compactMap(\.self) + pictures
+        }
+        let equations = system.fragments().flatMap { fragment -> [OutlinePart] in
+            let frame = fragment.layoutFragmentFrame
+            return ((fragment as? LabelFragment)?.equations() ?? []).flatMap { placed in
+                let start = CGPoint(x: origin.x + frame.minX + placed.frame.minX, y: origin.y + frame.minY + placed.baseline)
+                return placed.attachment.math.parts(at: start, fontSize: placed.attachment.fontSize)
+            }
+        }
+        return text + equations
     }
 }

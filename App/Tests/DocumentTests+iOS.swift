@@ -40,7 +40,7 @@
 
         @Test func editsAreAutosavedInTheFixedFormat() async {
             #expect(!document.hasUnsavedChanges)
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             #expect(document.hasUnsavedChanges)
             #expect(await autosave())
             #expect(onDisk
@@ -51,7 +51,7 @@
         }
 
         @Test func closingSaves() async {
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             #expect(await document.closeFile())
             #expect(onDisk.contains("mine"))
         }
@@ -72,7 +72,7 @@
         }
 
         @Test func anOutsideChangeWithUnsavedEditsAsks() async throws {
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             try DrawingText.file("theirs").write(to: url, options: .atomic)
             #expect(await eventually { model.session.problem == .conflict })
             #expect(await !autosave())
@@ -88,7 +88,7 @@
         /// The comparison with the version on disk must happen inside the coordinated write.
         @Test func aSaveWaitsForOthersAndThenChecks() async {
             await holdThenChange(url, to: DrawingText.file("theirs"))
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             #expect(await !save())
             #expect(onDisk.contains("theirs") && text == "mine")
             #expect(await eventually { model.session.problem == .conflict })
@@ -96,7 +96,7 @@
         }
 
         @Test func keepMineSavesACopyFirst() async throws {
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             let theirs = DrawingText.file("theirs")
             try theirs.write(to: url, options: .atomic)
             #expect(await eventually { model.session.problem == .conflict })
@@ -141,7 +141,7 @@
             }.value
             #expect(await eventually { document.fileURL.lastPathComponent == "renamed.devdraw" })
             #expect(await eventually { model.session.problem == nil })
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             #expect(await autosave())
             #expect(folder.names == ["renamed.devdraw"])
             await finish()

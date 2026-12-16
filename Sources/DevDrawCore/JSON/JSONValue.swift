@@ -14,6 +14,7 @@ public enum JSONValue: Equatable, Sendable {
     }
 
     public var string: String? { if case let .string(text) = self { text } else { nil } }
+    public var bool: Bool? { if case let .bool(value) = self { value } else { nil } }
     public var array: [JSONValue]? { if case let .array(items) = self { items } else { nil } }
 
     /// The number, or nil if it is not one or is too large to represent.

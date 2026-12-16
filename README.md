@@ -2,9 +2,30 @@
 
 A drawing app for Mac and iPad in which every label is Markdown with LaTeX math. It is native Swift: no web view and no JavaScript.
 
-**Status: milestone 2 of 6, files.** The app creates, opens and saves `.devdraw` files, and you can edit the labels in them. There are no drawing tools yet, so shapes and connectors are added by writing the file, by hand or with a program such as Claude Code. New drawings start with a page of sample labels.
+**Status: milestone 3 of 6, drawing.** You can draw, connect, arrange and export on Mac and iPad. On iPhone you can view and export.
 
 ## What works now
+
+**Drawing**
+
+- Rectangle, rounded rectangle, ellipse, diamond, triangle, parallelogram, cylinder, text, line, arrow and freehand path.
+- Select one or several objects, move, resize, rotate, group, align, distribute, and change which is in front.
+- Objects snap to the grid and to the edges and centres of others, and guides show what they line up with.
+- Connectors stay attached when a shape moves, at a fixed point or at whichever side is nearest. They run straight, at right angles or curved, and can have bends and a label.
+- The inspector sets fill, line and text colours, each with its own transparency, and line width, dash, arrowheads, corner radius, font and alignment.
+
+| | Mac | iPad |
+|---|---|---|
+| Select | Click | Tap |
+| Edit a label | Double-click, Return, or just type | Tap a selected object |
+| Select several | ⇧-click, or drag around them | The checklist button, or drag around them with the Pencil |
+| Scroll | Scroll as usual | One finger where nothing is selected, or two anywhere |
+| No snapping | Hold ⌘ | Switch it off in the inspector |
+| Keep proportions or direction | Hold ⇧ | Hold ⇧ on a keyboard |
+
+**Export**
+
+- PNG, PDF and SVG, with or without a background. Text and equations are outlines in PDF and SVG, so they look the same everywhere and need no fonts. Emoji are the only images.
 
 **Files**
 
@@ -13,11 +34,11 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 - If another program changes an open drawing, the new version loads at once, as one undo step.
 - If you have unsaved changes at that moment, nothing is saved until you choose. "Use the Version on Disk" can be undone. "Keep Mine" first saves the other version as a separate copy, next to the drawing or, where the system does not allow that, in DevDraw's own Documents folder.
 - A damaged file never replaces the drawing you have open. A notice says which line and object is wrong.
-- Only the first page is shown, connectors are drawn straight, and connector labels cannot be edited in the app yet.
+- Only the first page is shown.
 
 **Labels**
 
-- Click or tap a label to edit it in place, on the Mac and on the iPad. On iPhone the page can only be viewed.
+- Labels are edited in place, on shapes and on connectors.
 - An equation (`$x^2$` inline, `$$x^2$$` on its own line) shows its LaTeX while the cursor is in it, and is typeset otherwise.
 - Markdown headings, bold, italic, code, links and lists. The markers (`**`, `#`) show only in the paragraph that holds the cursor.
 - Prices such as `$100 or $200` stay text.
@@ -35,11 +56,19 @@ swift run devdraw check drawing.devdraw
 
 It exits with 0 if there are no errors (warnings are allowed), 1 if there are errors or a file cannot be read, and 2 if it was called wrongly. [Docs/FORMAT.md](Docs/FORMAT.md) describes the format, [Docs/devdraw.schema.json](Docs/devdraw.schema.json) is its JSON Schema, and [Docs/sample.devdraw](Docs/sample.devdraw) is an example. The example contains one broken and one too wide equation on purpose.
 
+## Exporting from the command line
+
+```sh
+swift run devdraw render drawing.devdraw -o drawing.svg
+```
+
+The output's extension chooses PNG, PDF or SVG. `--transparent` leaves out the background, `--scale N` sets the size of a PNG and `--page ID` picks a page. It opens no window and writes only the output file. The exit codes are those of `check`.
+
 ## Planned
 
 1. Text and math proof on Mac and iPad (done)
-2. File format, undo, reloading after outside changes, command-line checker (this version)
-3. Shapes, selection, snapping, connectors, export
+2. File format, undo, reloading after outside changes, command-line checker (done)
+3. Shapes, selection, snapping, connectors, export (this version)
 4. Variables filled from data files
 5. Equation library
 6. Ink, pages, reusable shapes and styles
@@ -76,10 +105,10 @@ DEVDRAW_RECORD_GEOMETRY=$PWD/Tests/DevDrawRenderTests/Fixtures/label-geometry.js
 
 | Folder | Contents |
 |---|---|
-| `Sources/DevDrawCore` | The drawing format, edit commands, undo, conflict handling and label parsing. No UI frameworks. |
+| `Sources/DevDrawCore` | The drawing format, edit commands, undo, conflict handling, label parsing, and the geometry of selecting, dragging, snapping and connecting. No UI frameworks. |
 | `Sources/DevDrawMath` | LaTeX typesetting. The only module that uses SwaTex. |
-| `Sources/DevDrawRender` | Fonts, TextKit 2 layout, drawing and the checker. The canvas and the editor share it. |
-| `Sources/devdraw` | The command-line checker. |
+| `Sources/DevDrawRender` | Fonts, TextKit 2 layout, drawing, export and the checker. The canvas and the editor share it. |
+| `Sources/devdraw` | The command-line tool: `check` and `render`. |
 | `Docs` | The format guide, JSON Schema and sample drawing. |
 | `Tools` | `make-icon.swift`, which draws the app icon. |
 | `App` | The Mac, iPad and iPhone apps. |

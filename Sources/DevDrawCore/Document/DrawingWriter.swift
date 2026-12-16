@@ -56,12 +56,18 @@ public enum DrawingWriter {
         fields.add("width", shape.width)
         fields.add("height", shape.height)
         fields.add("rotation", shape.rotation, unless: standard.rotation)
+        if shape.kind == .path {
+            fields.add("points", .array(shape.points.map { value(of: $0, digits: Precision.fractions) }))
+            fields.addFlag("closed", shape.isClosed)
+            fields.addFlag("smooth", shape.isSmooth)
+        }
         fields.addPaint("fill", shape.fill, unless: standard.fill)
         add(shape.stroke, unless: standard.stroke, to: &fields)
         fields.add("radius", shape.radius, unless: standard.radius)
         add(shape.label.style, unless: standard.label.style, to: &fields)
         fields.add("verticalAlign", shape.verticalAlignment, unless: standard.verticalAlignment)
         fields.add("padding", shape.padding, unless: standard.padding)
+        if let group = shape.group { fields.add("group", .string(group)) }
         fields.add(extra: shape.extra.filter { shape.label.text.isEmpty || $0.key != "text" })
         return fields.members
     }
@@ -74,10 +80,12 @@ public enum DrawingWriter {
         fields.add("from", value(of: connector.from))
         fields.add("to", value(of: connector.to))
         if !connector.points.isEmpty { fields.add("points", .array(connector.points.map { value(of: $0) })) }
+        fields.add("route", connector.routing, unless: standard.routing)
         add(connector.stroke, unless: standard.stroke, to: &fields)
         fields.add("startArrow", connector.startArrow, unless: standard.startArrow)
         fields.add("endArrow", connector.endArrow, unless: standard.endArrow)
         add(connector.label.style, unless: standard.label.style, to: &fields)
+        if let group = connector.group { fields.add("group", .string(group)) }
         fields.add(extra: connector.extra.filter { connector.label.text.isEmpty || $0.key != "text" })
         return fields.members
     }

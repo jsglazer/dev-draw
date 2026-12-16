@@ -24,6 +24,9 @@
             canvas.layoutIfNeeded()
         }
 
+        /// The first tap selects and the second opens the label.
+        private func tapTwice(_ x: CGFloat, _ y: CGFloat) { for _ in 0 ..< 2 { canvas.pageTapped(at: CGPoint(x: x, y: y)) } }
+
         private func shape(_ id: String) throws -> DrawingShape { try #require(model.shapes.first { $0.id == id }) }
 
         @Test func everyTapPlacesTheCursorOnItsLine() throws {
@@ -35,7 +38,7 @@
                     for step in stride(from: 0.5, to: max(line.width, 1), by: 12) {
                         let point = CGPoint(x: origin.x + line.x + step, y: origin.y + line.baseline - 4)
                         guard shape.frame.contains(x: point.x, y: point.y) else { continue } // an equation that sticks out
-                        canvas.pageTapped(at: point)
+                        tapTwice(point.x, point.y)
                         let view = try #require(canvas.textView)
                         // Positions in the label as it looked when it was tapped.
                         let caret = try ComposedLabel(ParsedLabel(shape.text), canTypeset: LabelTextBuilder.canTypeset)
@@ -50,14 +53,14 @@
 
         @Test func tappingTheStartOfALabelShowsItsMarkers() throws {
             let shape = try shape("intro")
-            canvas.pageTapped(at: CGPoint(x: shape.rect.minX + shape.padding, y: shape.rect.minY + shape.padding + 12))
+            tapTwice(shape.rect.minX + shape.padding, shape.rect.minY + shape.padding + 12)
             #expect(model.editingID == "intro")
             #expect(canvas.textView?.text.hasPrefix("# Text and math test") == true)
         }
 
         @Test func editingARotatedLabelKeepsItsAngle() throws {
             let before = try shape("rotated")
-            canvas.pageTapped(at: CGPoint(x: before.rect.midX, y: before.rect.midY))
+            tapTwice(before.rect.midX, before.rect.midY)
             canvas.textView?.insertText("!")
             let after = try shape("rotated")
             #expect(after.text == before.text + "!")
@@ -66,8 +69,23 @@
         }
 
         /// The text being edited must be as sharp as the rest of the page, including paragraphs typed after zooming.
+        /// The screen can be updated before it knows which zoom fitting the page has led to.
+        @Test func aLateUpdateDoesNotUndoFittingThePage() throws {
+            let canvas = CanvasView(model: model)
+            canvas.frame = CGRect(x: 0, y: 0, width: 390, height: 700)
+            canvas.layoutIfNeeded()
+            let scroll = try #require(canvas.subviews.compactMap { $0 as? UIScrollView }.first)
+            let fitted = scroll.zoomScale
+            #expect(abs(scroll.contentSize.width - 390) < 1)
+            canvas.setZoom(1)
+            #expect(scroll.zoomScale == fitted)
+            canvas.setZoom(fitted)
+            canvas.setZoom(1)
+            #expect(scroll.zoomScale == 1)
+        }
+
         @Test func editedTextIsDrawnAtTheZoomedResolution() async throws {
-            canvas.pageTapped(at: CGPoint(x: 200, y: 250))
+            tapTwice(200, 250)
             canvas.setZoom(3)
             canvas.textView?.insertText("new\nparagraph $x$ ")
             try await Task.sleep(for: .milliseconds(200))
@@ -80,13 +98,44 @@
             #expect(scales.allSatisfy { $0 == 3 * canvas.traitCollection.displayScale }, "\(scales)")
         }
 
-        @Test func tappingAwayAndUndoEndEditing() throws {
+        @Test func aFingerDragsOnlyWhatIsSelected() throws {
+            let before = try shape("empty")
+            #expect(!canvas.canvasDragBegins(at: CGPoint(x: 200, y: 660)), "scrolls instead")
             canvas.pageTapped(at: CGPoint(x: 200, y: 660))
+            #expect(model.selection == ["empty"] && canvas.textView == nil)
+            #expect(canvas.canvasDragBegins(at: CGPoint(x: 200, y: 660)))
+            model.move(to: CGPoint(x: 250, y: 700))
+            canvas.finishDrag(at: CGPoint(x: 250, y: 700))
+            #expect(try shape("empty").x == before.x + 50 && shape("empty").y == before.y + 40)
+            #expect(!canvas.canvasDragBegins(at: CGPoint(x: 1170, y: 10)))
+        }
+
+        @Test func severalCanBeSelectedByTouch() {
+            model.selectsSeveral = true
+            canvas.pageTapped(at: CGPoint(x: 200, y: 660))
+            canvas.pageTapped(at: CGPoint(x: 100, y: 200))
+            #expect(model.selection == ["empty", "ols"])
+            canvas.pageTapped(at: CGPoint(x: 200, y: 660))
+            #expect(model.selection == ["ols"] && canvas.textView == nil)
+            #expect(canvas.canvasDragBegins(at: CGPoint(x: 1170, y: 10)), "a rectangle that selects")
+        }
+
+        @Test func drawingByTouch() {
+            model.tool = .shape(.text)
+            canvas.pageTapped(at: CGPoint(x: 400, y: 740))
+            #expect(model.editingID == "text-1" && canvas.textView != nil)
+            canvas.textView?.insertText("hello")
+            canvas.pageTapped(at: CGPoint(x: 1170, y: 10))
+            #expect(model.shape("text-1")?.text == "hello")
+        }
+
+        @Test func tappingAwayAndUndoEndEditing() throws {
+            tapTwice(200, 660)
             #expect(model.editingID == "empty")
             canvas.pageTapped(at: CGPoint(x: 1170, y: 10))
             #expect(model.editingID == nil)
             #expect(canvas.textView == nil)
-            canvas.pageTapped(at: CGPoint(x: 200, y: 660))
+            tapTwice(200, 660)
             canvas.textView?.insertText("x")
             model.undo()
             canvas.modelDidChange()

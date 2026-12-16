@@ -22,7 +22,7 @@ public struct EditHistory: Sendable {
 
     /// Carries out commands as one undo step. If one is refused, none of them happens.
     ///
-    /// - Parameter mergeKey: consecutive changes to one object with the same key become a single step, such as everything typed into a label.
+    /// - Parameter mergeKey: consecutive changes to the same objects with the same key become a single step, such as everything typed into a label.
     public mutating func perform(_ commands: [EditCommand], mergeKey: String? = nil) throws(EditError) {
         var new = drawing
         var inverses: [EditCommand] = []
@@ -31,11 +31,11 @@ public struct EditHistory: Sendable {
         let before = revision
         redoSteps = []
         drawing = new
-        if let mergeKey, let last = undoSteps.last, last.mergeKey == mergeKey, last.commands.count == 1, inverses.count == 1,
-           case let .update(original) = last.commands[0], case let .update(previous) = inverses[0], original.id == previous.id
+        if let mergeKey, let last = undoSteps.last, last.mergeKey == mergeKey,
+           let originals = Self.updatedObjects(last.commands), let previous = Self.updatedObjects(inverses), originals.map(\.id) == previous.map(\.id)
         {
-            if new.object(original.id) == original {
-                // Everything typed was taken back, so there is nothing left to undo.
+            if originals.allSatisfy({ new.object($0.id) == $0 }) {
+                // Everything was taken back, so there is nothing left to undo.
                 undoSteps.removeLast()
                 revision = last.revision
             } else {
@@ -45,6 +45,12 @@ public struct EditHistory: Sendable {
         }
         undoSteps.append(Step(commands: inverses, revision: before, mergeKey: mergeKey))
         advance()
+    }
+
+    /// The objects in a list of commands that only replaces objects, each once. Otherwise nil.
+    private static func updatedObjects(_ commands: [EditCommand]) -> [DrawingObject]? {
+        let objects = commands.compactMap { if case let .update(object) = $0 { object } else { nil } }
+        return objects.count == commands.count && Set(objects.map(\.id)).count == objects.count ? objects : nil
     }
 
     private mutating func advance() {

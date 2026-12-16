@@ -1,0 +1,47 @@
+public enum CanvasTool: Hashable, Sendable {
+    case select
+    case shape(ShapeKind)
+    /// A rectangle with round corners.
+    case roundedRectangle
+    case line
+    case arrow
+    /// Draws a line along the pointer.
+    case freeform
+}
+
+/// Everything about the canvas that decides what a click or drag does.
+public struct CanvasState: Sendable {
+    public var drawing: Drawing
+    public var pageID: String
+    public var selection: Set<String>
+    public var tool: CanvasTool
+    public var snap: SnapSettings
+    /// The size of one point of the screen on the page.
+    public var unit: Double
+    /// How far beside a line or handle still counts, in points of the screen. Fingers need more than a mouse.
+    public var reach: Double
+
+    public init(drawing: Drawing, pageID: String, selection: Set<String>, tool: CanvasTool, snap: SnapSettings, unit: Double, reach: Double) {
+        self.drawing = drawing
+        self.pageID = pageID
+        self.selection = selection
+        self.tool = tool
+        self.snap = snap
+        self.unit = unit
+        self.reach = reach
+    }
+
+    var page: Page { drawing.page(pageID) }
+}
+
+public extension Drawing {
+    /// Always finds one: a drawing has at least one page, and the first stands in for a page that is gone.
+    func page(_ id: String) -> Page { pages.first { $0.id == id } ?? pages[0] }
+
+    /// The drawing as it would look after some commands, or as it is if they do not fit.
+    func applying(_ commands: [EditCommand]) -> Drawing {
+        var new = self
+        do { for command in commands { _ = try new.apply(command) } } catch { return self }
+        return new
+    }
+}

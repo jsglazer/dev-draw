@@ -3,9 +3,14 @@ import CoreGraphics
 import DevDrawCore
 import Foundation
 
-/// The sample page that new drawings start with, as the canvas tests use it.
+/// The sample drawing of the documentation, as the canvas tests use it.
 extension DocumentModel {
-    static func sample() throws -> DocumentModel { try DocumentModel(session: newSession()) }
+    static func sample() throws -> DocumentModel {
+        guard let url = Bundle(for: TemporaryFolder.self).url(forResource: "sample", withExtension: "devdraw") else { throw CocoaError(.fileNoSuchFile) }
+        let preferences = CanvasPreferences(defaults: nil)
+        (preferences.usesGrid, preferences.snapsToShapes) = (false, false)
+        return try DocumentModel(session: DrawingSession(Array(Data(contentsOf: url))), preferences: preferences)
+    }
 
     var shapes: [DrawingShape] {
         page.objects.compactMap { if case let .shape(shape) = $0 { shape } else { nil } }

@@ -1,6 +1,7 @@
 import XCTest
 
-/// Creates a drawing in the file browser, types an equation and closes it, the way a person would on an iPad. XCTest, because Swift Testing has no
+/// Creates a drawing in the file browser, draws, types an equation, opens the export and closes the drawing, the way a person would on an iPad. XCTest, because
+/// Swift Testing has no
 /// UI automation.
 final class EditingUITests: XCTestCase {
     @MainActor
@@ -21,31 +22,54 @@ final class EditingUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 20))
         keepScreenshot("1-start")
 
-        // The "OLS estimator" box.
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.37)).tap()
-        let editor = app.textViews.firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        keepScreenshot("2-editing")
+        let window = app.windows.firstMatch
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { window.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func draw(_ tool: String, from start: XCUICoordinate, to end: XCUICoordinate) {
+            app.buttons[tool].firstMatch.tap()
+            start.press(forDuration: 0.1, thenDragTo: end)
+        }
+        // A new drawing is empty. Draw two shapes and an arrow between them.
+        draw("Rectangle", from: at(0.1, 0.3), to: at(0.3, 0.5))
+        draw("Ellipse", from: at(0.45, 0.55), to: at(0.6, 0.75))
+        draw("Arrow", from: at(0.2, 0.4), to: at(0.52, 0.65))
+        keepScreenshot("2-drawn")
 
-        app.typeText(" $z_1$")
+        // The first tap selects and the second opens the label.
+        at(0.14, 0.35).tap()
+        let editor = app.textViews.firstMatch
+        XCTAssertFalse(editor.exists)
+        at(0.14, 0.35).tap()
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        app.typeText("Slope $z_1$")
         XCTAssertTrue((editor.value as? String)?.contains("$z_1$") == true, "The equation shows its source while the cursor touches it")
         app.typeText(" ok")
         XCTAssertFalse((editor.value as? String)?.contains("$z_1$") == true, "The equation is typeset once the cursor has left it")
         keepScreenshot("3-equation-typeset")
 
-        app.buttons["Zoom In"].tap()
-        keepScreenshot("4-zoomed")
-
         app.buttons["Undo"].firstMatch.tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Undo"].firstMatch.isEnabled)
         app.buttons["Redo"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Undo"].firstMatch.isEnabled)
-        keepScreenshot("5-redone")
+        XCTAssertFalse(app.buttons["Redo"].firstMatch.isEnabled)
+
+        // Dragging the selected shape takes the arrow along.
+        at(0.14, 0.35).press(forDuration: 0.1, thenDragTo: at(0.2, 0.6))
+        keepScreenshot("4-moved")
+
+        app.buttons["Export"].firstMatch.tap()
+        XCTAssertTrue(app.switches["Transparent background"].firstMatch.waitForExistence(timeout: 5))
+        keepScreenshot("5-export")
+        app.navigationBars["Export"].buttons["Export"].tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].firstMatch.waitForExistence(timeout: 10), "The share sheet")
+        keepScreenshot("6-share")
+        // Outside the share sheet, and then out of the export.
+        at(0.05, 0.9).tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
 
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 10))
-        keepScreenshot("6-closed")
+        keepScreenshot("7-closed")
     }
 
     @MainActor

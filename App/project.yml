@@ -10,8 +10,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    MARKETING_VERSION: 1.0.4
-    CURRENT_PROJECT_VERSION: 5
+    MARKETING_VERSION: 1.0.5
+    CURRENT_PROJECT_VERSION: 6
     DEVELOPMENT_TEAM: PWGXN26URQ
     CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: NO
@@ -27,8 +27,6 @@ targetTemplates:
     sources:
       - path: Sources
       - path: Resources/Assets.xcassets
-      - path: ../Docs/sample.devdraw
-        buildPhase: resources
     dependencies:
       - package: DevDraw
         products: [DevDrawCore, DevDrawRender]
@@ -46,6 +44,8 @@ targetTemplates:
       - path: Tests
       - path: ../Tests/DevDrawRenderTests/LabelFixtures.swift
       - path: ../Tests/DevDrawRenderTests/Fixtures
+        buildPhase: resources
+      - path: ../Docs/sample.devdraw
         buildPhase: resources
     settings:
       base:

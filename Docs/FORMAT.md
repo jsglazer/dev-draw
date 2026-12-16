@@ -65,7 +65,7 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 
 ## Shapes
 
-`type` is one of `rectangle`, `ellipse`, `diamond`, `triangle`, `parallelogram`, `cylinder` and `text`. A `text` shape is a label without an outline. Everything except the first six fields may be left out.
+`type` is one of `rectangle`, `ellipse`, `diamond`, `triangle`, `parallelogram`, `cylinder`, `path` and `text`. A `text` shape is a label without an outline, and a `path` is a line or outline of your own (see Paths). Everything except the first six fields may be left out.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -74,7 +74,7 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 | `x`, `y` | required | Top left corner, from -100000 to 100000 |
 | `width`, `height` | required | Size, from 0.01 to 100000 |
 | `rotation` | `0` | Degrees clockwise about the centre, from -360 to 360 |
-| `fill` | `"#FFFFFF"` (`text`: `"none"`) | A colour, or `"none"` |
+| `fill` | `"#FFFFFF"` (`text` and `path`: `"none"`) | A colour, or `"none"` |
 | `stroke` | `"#596678"` (`text`: `"none"`) | Colour of the outline, or `"none"` |
 | `strokeWidth` | `1.5` | From 0 to 1000 |
 | `dash` | `"solid"` | `"solid"`, `"dashed"` or `"dotted"` |
@@ -85,13 +85,28 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 | `textColor` | `"#000000"` | Colour of the text and its equations |
 | `verticalAlign` | `"middle"` (`text`: `"top"`) | `"top"`, `"middle"` or `"bottom"` |
 | `padding` | `10` (`text`: `0`) | Space between the frame and the text, from 0 to 10000 |
+| `group` | none | The name of a group. Objects of a page with the same name are selected and moved together |
 | `text` | none | See Text |
 
 A colour is `"#RRGGBB"`, or `"#RRGGBBAA"` to make it partly transparent: `"#3366CC80"` is half transparent. Fill, stroke and text each have their own.
 
+## Paths
+
+A shape of type `path` has these fields as well:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `points` | required | 2 to 5000 corners as fractions of the frame: `[0, 0]` is its top left and `[1, 1]` its bottom right. So the path follows when you change `x`, `y`, `width` or `height` |
+| `closed` | `false` | `true` joins the last corner to the first |
+| `smooth` | `false` | `true` draws a curve through the points |
+
+```
+{"id": "roof", "type": "path", "x": 40, "y": 40, "width": 80, "height": 60, "points": [[0, 1], [0.5, 0], [1, 1]], "closed": true}
+```
+
 ## Connectors
 
-A connector is a line from one end to the other, with `type` `"connector"`. It is drawn straight from point to point.
+A connector is a line from one end to the other, with `type` `"connector"`. Use one for every line and arrow, whether it joins shapes or not. An attached end follows its shape, so you never have to work out where a line meets a shape.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -99,16 +114,18 @@ A connector is a line from one end to the other, with `type` `"connector"`. It i
 | `type` | required | `"connector"` |
 | `from`, `to` | required | The two ends, see below |
 | `points` | none | Bend points on the way, such as `[[200, 80], [200, 300]]` |
+| `route` | `"straight"` | `"straight"`, `"elbow"` (only horizontal and vertical lines) or `"curved"`. An elbow route finds its own corners, so it seldom needs `points` |
 | `stroke`, `strokeWidth`, `dash` | as for shapes | The line |
 | `startArrow` | `"none"` | `"none"` or `"arrow"` |
 | `endArrow` | `"arrow"` | `"none"` or `"arrow"` |
 | `font`, `fontSize`, `align`, `textColor`, `text` | as for shapes | A label in the middle of the line. It wraps at 160 points |
+| `group` | none | As for shapes |
 
 An end is one of these:
 
 | End | Meaning |
 |---|---|
-| `{"shape": "model"}` | Attached to the side of the shape that is nearest to the other end |
+| `{"shape": "model"}` | Attached to the side of the shape that is nearest to the other end, or to the nearest point of a path |
 | `{"shape": "model", "at": [1, 0.5]}` | Attached to a fixed place on the shape: `[0, 0]` is the top left of its frame and `[1, 1]` the bottom right |
 | `{"point": [400, 120]}` | Not attached |
 
@@ -121,6 +138,16 @@ Text is Markdown: `**bold**`, `*italic*`, `` `code` ``, `[links](https://example
 Equations are LaTeX, between `$…$` inside a line or `$$…$$` for one on its own line. Prices such as `$100` stay text; write `\\$` for a dollar sign that would otherwise start an equation. A `%` in an equation is drawn as a percent sign, never read as a comment.
 
 An equation never wraps. If it is wider than its shape the checker warns, so make the shape wider.
+
+## Looking at a drawing
+
+`devdraw render` draws a page as PNG, PDF or SVG, so you can see what you made. In an SVG all text is drawn as outlines, so it needs no fonts:
+
+```sh
+swift run devdraw render my.devdraw -o my.png
+```
+
+`--page` takes the ID or number of a page, `--scale` the pixels per point of a PNG, and `--transparent` leaves out the white background.
 
 ## What the checker reports
 

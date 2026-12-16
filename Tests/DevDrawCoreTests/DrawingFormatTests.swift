@@ -34,13 +34,14 @@ struct DrawingFormatTests {
           "name": "First \"page\"",
           "grid": 10,
           "objects": [
-            {"id": "a", "type": "rectangle", "x": -10.25, "y": 0, "width": 100, "height": 50.5, "rotation": -15, "fill": "#E3F0FF80", "stroke": "none", "strokeWidth": 3, "dash": "dotted", "radius": 8, "font": "STIX Two Text", "fontSize": 18.5, "align": "right", "textColor": "#112233", "verticalAlign": "bottom", "padding": 0, "tags": ["x"], "text": [
+            {"id": "a", "type": "rectangle", "x": -10.25, "y": 0, "width": 100, "height": 50.5, "rotation": -15, "fill": "#E3F0FF80", "stroke": "none", "strokeWidth": 3, "dash": "dotted", "radius": 8, "font": "STIX Two Text", "fontSize": 18.5, "align": "right", "textColor": "#112233", "verticalAlign": "bottom", "padding": 0, "group": "g", "tags": ["x"], "text": [
               "Let $\\frac{a}{b}$",
               "",
               "  - é 😀 \"quoted\""
             ]},
             {"id": "b", "type": "text", "x": 1, "y": 2, "width": 3, "height": 4, "fill": "#FFFFFF", "stroke": "#596678", "align": "center", "verticalAlign": "middle", "padding": 10, "text": "one line"},
-            {"id": "c", "type": "connector", "from": {"shape": "a", "at": [1, 0.3333], "note": true}, "to": {"point": [5, -6.75]}, "points": [[1, 2], [3.5, 4]], "stroke": "#FF0000", "strokeWidth": 0, "dash": "dashed", "startArrow": "arrow", "endArrow": "none", "font": "JetBrains Mono", "fontSize": 9, "align": "left", "textColor": "#00000080", "route": "curved", "text": "label"},
+            {"id": "c", "type": "connector", "from": {"shape": "a", "at": [1, 0.3333], "note": true}, "to": {"point": [5, -6.75]}, "points": [[1, 2], [3.5, 4]], "route": "curved", "stroke": "#FF0000", "strokeWidth": 0, "dash": "dashed", "startArrow": "arrow", "endArrow": "none", "font": "JetBrains Mono", "fontSize": 9, "align": "left", "textColor": "#00000080", "group": "g", "future": 1, "text": "label"},
+            {"id": "e", "type": "path", "x": 0, "y": 0, "width": 30, "height": 40, "points": [[0, 0], [0.3333, 1], [1, 0.5]], "closed": true, "smooth": true, "fill": "#FFFFFF"},
             {"id": "d", "type": "connector", "from": {"shape": "a"}, "to": {"shape": "b"}}
           ]
         },
@@ -140,6 +141,9 @@ struct DrawingFormatTests {
         Problem(Make.box("a").replacing("\"x\": 0, ", with: ""), "a", "\"x\" is required"),
         Problem(Make.box("a").replacing("\"y\": 0", with: "\"y\": 1e300"), "a", "\"y\" is required"),
         Problem(Make.box("a").replacing("rectangle", with: "star"), "a", "\"type\" is required"),
+        Problem(Make.box("a").replacing("rectangle", with: "path"), "a", "\"points\" is required for a path"),
+        Problem(Make.box("a", #""points": [[0, 0]]"#).replacing("rectangle", with: "path"), "a", "\"points\" is required for a path"),
+        Problem(Make.box("a", #""points": [[0, 0], [2, 1]]"#).replacing("rectangle", with: "path"), "a", "\"points\" is required for a path"),
         Problem(Make.box("a") + ", " + Make.box("a"), "a", "used 2 times"),
         Problem(Make.box("p"), "p", "used 2 times"),
         Problem(Make.box("a") + ", " + Make.link("c", #"{"shape": "a"}"#, #"{"shape": "b"}"#), "c", "attached to \"b\""),
@@ -188,7 +192,7 @@ struct FormatDocumentationTests {
         let root = try JSONParser.parse(Array(DrawingFormatTests.canonical.utf8)).root
         let object = try #require(root["pages"]?.array?[0]["objects"]?.array?.first { $0["id"]?.string == id })
         guard case let .object(members) = object else { return [] }
-        return Set(members.map(\.key)).subtracting(["tags", "route"]) // unknown fields of the test file
+        return Set(members.map(\.key)).subtracting(["tags", "future"]) // unknown fields of the test file
     }
 
     @Test func theSampleAndTheGuidesExampleAreCorrect() throws {
@@ -205,9 +209,9 @@ struct FormatDocumentationTests {
     @Test func theSchemaAndTheGuideListEveryField() throws {
         let definitions = try #require(schema()["$defs"])
         let guide = try text("FORMAT.md")
-        for (definition, id) in [("shape", "a"), ("connector", "c")] {
+        for (definition, ids) in [("shape", ["a", "e"]), ("connector", ["c"])] {
             guard case let .object(members) = definitions[definition]?["properties"] else { Issue.record("no \(definition)"); return }
-            #expect(try Set(members.map(\.key)) == fields(of: id))
+            #expect(try Set(members.map(\.key)) == ids.reduce(into: []) { try $0.formUnion(fields(of: $1)) })
             for member in members { #expect(guide.contains("`\(member.key)`"), "\(member.key)") }
         }
     }
@@ -226,22 +230,28 @@ struct FormatDocumentationTests {
             #expect(try choices(definition, "align") == HorizontalAlignment.allCases.map(\.rawValue))
         }
         #expect(try choices("shape", "verticalAlign") == VerticalAlignment.allCases.map(\.rawValue))
+        #expect(try choices("connector", "route") == Routing.allCases.map(\.rawValue))
+        #expect(try property("shape", "points")["maxItems"]?.double == Double(DrawingLimits.maxPoints))
+        #expect(try property("connector", "points")["maxItems"]?.double == Double(DrawingLimits.maxPoints))
         #expect(try choices("connector", "startArrow") == Arrowhead.allCases.map(\.rawValue))
 
         // A file that spells out the schema's defaults must come back with none of them, because the writer leaves defaults out.
-        for (kind, overrides) in [("rectangle", nil), ("text", "textShape")] as [(String, String?)] {
+        for (kind, overrides) in [("rectangle", nil), ("text", "textShape"), ("path", "pathShape")] as [(String, String?)] {
             var fields: [String] = []
             guard case let .object(members) = definitions["shape"]?["properties"] else { return }
             for member in members {
                 guard let value = overrides.flatMap({ definitions[$0]?["properties"]?[member.key]?["default"] }) ?? member.value["default"] else { continue }
                 fields.append("\"\(member.key)\": \(value.compactText)")
             }
-            #expect(fields.count == 12)
-            let box = Make.box("a", fields.joined(separator: ", ")).replacing("rectangle", with: kind)
+            #expect(fields.count == 14)
+            // "closed" and "smooth" mean something only for a path, which also needs points.
+            let points = kind == "path" ? [#""points": [[0, 0], [1, 1]]"#] : []
+            if points.isEmpty { fields.removeAll { $0.hasPrefix("\"closed\"") || $0.hasPrefix("\"smooth\"") } }
+            let box = Make.box("a", (points + fields).joined(separator: ", ")).replacing("rectangle", with: kind)
             let written = try String(decoding: DrawingWriter.write(Make.drawing(box)), as: UTF8.self)
-            #expect(written.contains(Make.box("a").replacing("rectangle", with: kind)), "\(written)")
+            #expect(written.contains(Make.box("a", points.joined()).replacing("rectangle", with: kind)), "\(written)")
         }
-        let connectorDefaults = ["points", "stroke", "strokeWidth", "dash", "startArrow", "endArrow", "font", "fontSize", "align", "textColor"]
+        let connectorDefaults = ["points", "route", "stroke", "strokeWidth", "dash", "startArrow", "endArrow", "font", "fontSize", "align", "textColor"]
         let fields = try connectorDefaults.map { try "\"\($0)\": \(#require(property("connector", $0)["default"]).compactText)" }
         let plain = Make.link("c", #"{"point": [0, 0]}"#, #"{"point": [1, 1]}"#)
         let written = try String(decoding: DrawingWriter.write(Make.drawing(plain.dropLast() + ", " + fields.joined(separator: ", ") + "}")), as: UTF8.self)

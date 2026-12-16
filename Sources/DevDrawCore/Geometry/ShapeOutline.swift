@@ -1,7 +1,6 @@
 import CoreGraphics
-import DevDrawCore
 
-extension DrawingShape {
+public extension DrawingShape {
     /// The outline before rotation.
     var outline: CGPath {
         let frame = CGRect(x: x, y: y, width: width, height: height)
@@ -19,6 +18,13 @@ extension DrawingShape {
             return Self.polygon([(Self.slant, 0), (1, 0), (1 - Self.slant, 1), (0, 1)], in: frame)
         case .cylinder:
             return Self.cylinder(in: frame)
+        case .path:
+            let path = CGMutablePath()
+            let corners = points.map { DrawingPoint(x: x + $0.x * width, y: y + $0.y * height) }
+            guard corners.count >= 2 else { return path }
+            (isSmooth ? Curve(smooth: corners, isClosed: isClosed) : Curve(lines: corners)).add(to: path)
+            if isClosed { path.closeSubpath() }
+            return path
         }
     }
 

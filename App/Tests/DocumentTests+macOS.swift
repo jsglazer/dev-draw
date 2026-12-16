@@ -45,9 +45,45 @@
             document.close()
         }
 
+        /// Menu commands travel from the first responder of the window to the document, so the page has to be the first responder from the start.
+        @Test func theMenuBarReachesThePage() async throws {
+            defer { finish() }
+            let window = try #require(document.windowControllers.first?.window)
+            window.orderFront(nil)
+            try await Task.sleep(for: .milliseconds(500))
+            let canvas = try #require(window.firstResponder as? CanvasView)
+            func send(_ title: String) throws {
+                let menus = NSApp.mainMenu?.items.compactMap(\.submenu) ?? []
+                let item = try #require(menus.flatMap(\.items).first { $0.title == title }, "\(title)")
+                let action = try #require(item.action)
+                let target: NSObject = canvas.responds(to: action) ? canvas : document
+                #expect(
+                    target.responds(to: action) && ((target as? CanvasView)?.validateMenuItem(item) ?? document.validateUserInterfaceItem(item)),
+                    "\(title)",
+                )
+                NSApp.sendAction(action, to: target, from: item)
+            }
+            try send("Select All")
+            #expect(model.selection == Set(model.page.objects.map(\.id)))
+            try send("Duplicate Selection")
+            try send("Group")
+            #expect(model.page.objects.count == 4 && model.page.objects.filter { $0.group != nil }.count == 2)
+            try await Task.sleep(for: .milliseconds(300))
+            if let view = window.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: picture)
+                Attachment.record(Array(picture.representation(using: .png, properties: [:]) ?? Data()), named: "window.png")
+            }
+            #expect((canvas.enclosingScrollView?.frame.width ?? 0) < (window.contentView?.frame.width ?? 0) - 200, "beside the inspector")
+            try send("Export…")
+            #expect(model.showsExport)
+            try await Task.sleep(for: .milliseconds(500))
+            let sheet = try #require(window.attachedSheet)
+            window.endSheet(sheet)
+        }
+
         @Test func editsAreAutosavedInTheFixedFormat() async {
             defer { finish() }
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             #expect(document.isDocumentEdited && document.hasUnautosavedChanges)
             #expect(await autosave() == nil)
             #expect(onDisk
@@ -76,7 +112,7 @@
 
         @Test func anOutsideChangeWithUnsavedEditsAsks() async throws {
             defer { finish() }
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             try DrawingText.file("theirs").write(to: url, options: .atomic)
             #expect(await eventually { model.session.problem == .conflict })
             #expect(await autosave() != nil)
@@ -90,7 +126,7 @@
 
         @Test func savingBeforeTheChangeWasNoticedIsRefused() async throws {
             defer { finish() }
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             try DrawingText.file("theirs").write(to: url, options: .atomic)
             #expect(await save() != nil)
             #expect(onDisk.contains("theirs") && text == "mine")
@@ -101,7 +137,7 @@
         @Test func aSaveWaitsForOthersAndThenChecks() async {
             defer { finish() }
             await holdThenChange(url, to: DrawingText.file("theirs"))
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             #expect(await save() != nil)
             #expect(onDisk.contains("theirs") && text == "mine")
             #expect(await eventually { model.session.problem == .conflict })
@@ -109,7 +145,7 @@
 
         @Test func keepMineSavesACopyFirst() async throws {
             defer { finish() }
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             let theirs = DrawingText.file("theirs")
             try theirs.write(to: url, options: .atomic)
             #expect(await eventually { model.session.problem == .conflict })
@@ -152,7 +188,7 @@
             #expect(error == nil)
             #expect(await eventually { document.fileURL?.lastPathComponent == "renamed.devdraw" })
             #expect(model.session.problem == nil)
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             let failure = await autosave()
             #expect(failure == nil, "\(String(describing: failure as NSError?))")
             #expect(folder.names == ["renamed.devdraw"])
@@ -172,7 +208,7 @@
         /// What AppKit does for Revert Changes and for File > Revert To.
         @Test func revertingIsOneUndoStep() throws {
             defer { finish() }
-            model.setText("mine", of: "a")
+            model.setText("mine", height: 0, of: "a")
             try document.revert(toContentsOf: url, ofType: "com.jsglazer.dev-draw.drawing")
             #expect(text == "start" && !document.isDocumentEdited)
             model.undo()
@@ -188,8 +224,7 @@
                 new.save(to: target, ofType: "com.jsglazer.dev-draw.drawing", for: .saveAsOperation) { continuation.resume(returning: $0) }
             }
             #expect(error == nil && new.fileURL?.lastPathComponent == "new.devdraw")
-            let sample = try #require(Bundle.main.url(forResource: "sample", withExtension: "devdraw"))
-            #expect(try Data(contentsOf: target) == Data(contentsOf: sample))
+            #expect(try DrawingReader.read(Array(Data(contentsOf: target))).drawing == .blank)
             new.close()
         }
 

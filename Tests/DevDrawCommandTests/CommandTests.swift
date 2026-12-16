@@ -61,9 +61,29 @@
             }
         }
 
+        @Test func renderingWritesOnlyTheOutput() throws {
+            let folder = FileManager.default.temporaryDirectory.appending(path: "devdraw-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let source = Data(drawing(text: #"$x$ and $\\frac{a}{b$"#).utf8)
+            try source.write(to: folder.appending(path: "in.devdraw"))
+            for (name, start) in [("a.png", [0x89, 0x50]), ("b.pdf", [0x25, 0x50]), ("c.SVG", [0x3C, 0x73])] as [(String, [UInt8])] {
+                let result = try run(["render", "in.devdraw", "-o", name, "--page", "1", "--transparent", "--scale", "1"], in: folder)
+                #expect(result.exitCode == 0 && result.output.contains("cannot be typeset"), "a bad equation is reported and drawn as its source")
+                #expect(try Array(Data(contentsOf: folder.appending(path: name)).prefix(2)) == start)
+            }
+            for (arguments, code) in [
+                (["render", "in.devdraw", "-o", "x.gif"], 2), (["render", "in.devdraw", "-o", "x.png", "--scale", "99"], 2),
+                (["render", "in.devdraw", "-o", "x.png", "--page", "nowhere"], 1), (["render", "missing.devdraw", "-o", "x.png"], 1),
+                (["render", "in.devdraw", "-o", "no-folder/x.png"], 1),
+            ] as [([String], Int32)] { #expect(try run(arguments, in: folder).exitCode == code, "\(arguments)") }
+            #expect(try Set(FileManager.default.contentsOfDirectory(atPath: folder.path)) == ["in.devdraw", "a.png", "b.pdf", "c.SVG"])
+            #expect(try Data(contentsOf: folder.appending(path: "in.devdraw")) == source)
+        }
+
         @Test func missingFilesAndWrongUseFail() throws {
             #expect(try run(["check", "/nonexistent/file.devdraw"]).exitCode == 1)
-            for arguments in [[], ["check"], ["render", "x"]] {
+            for arguments in [[], ["check"], ["render", "x"], ["render", "x", "-o"], ["render", "x", "y", "-o", "z.png"], ["render", "x", "--wide"]] {
                 let result = try run(arguments)
                 #expect(result.exitCode == 2 && result.output.contains("Usage"))
             }

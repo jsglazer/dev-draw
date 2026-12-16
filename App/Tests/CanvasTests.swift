@@ -44,15 +44,158 @@
 
         private var textView: LabelTextView? { canvas.subviews.compactMap { $0 as? LabelTextView }.first }
 
-        private func click(x: CGFloat, y: CGFloat) throws {
-            let point = canvas.convert(CGPoint(x: x, y: y), to: nil)
-            func event(_ type: NSEvent.EventType) throws -> NSEvent {
-                try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-            }
-            window.mouseUp = try event(.leftMouseUp)
-            try canvas.mouseDown(with: event(.leftMouseDown))
+        private func event(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: canvas.convert(CGPoint(x: x, y: y), to: nil), modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1,
+            ))
         }
+
+        private func press(x: CGFloat, y: CGFloat, _ flags: NSEvent.ModifierFlags = []) throws { try drag((x, y), (x, y), flags) }
+
+        private func drag(_ from: (CGFloat, CGFloat), _ to: (CGFloat, CGFloat), _ flags: NSEvent.ModifierFlags = []) throws {
+            try canvas.mouseDown(with: event(.leftMouseDown, from.0, from.1, flags))
+            if from != to { try canvas.mouseDragged(with: event(.leftMouseDragged, to.0, to.1, flags)) }
+            try canvas.mouseUp(with: event(.leftMouseUp, to.0, to.1, flags))
+        }
+
+        /// A double click, which opens the label.
+        private func click(x: CGFloat, y: CGFloat) throws {
+            try press(x: x, y: y)
+            window.mouseUp = try event(.leftMouseUp, x, y, clicks: 2)
+            try canvas.mouseDown(with: event(.leftMouseDown, x, y, clicks: 2))
+            // The text view takes the second mouse-up if one opened. Otherwise it goes to the canvas.
+            if textView == nil { try canvas.mouseUp(with: event(.leftMouseUp, x, y, clicks: 2)) }
+            window.mouseUp = nil
+        }
+
+        private func key(_ characters: String, code: UInt16 = 0, _ flags: NSEvent.ModifierFlags = []) throws {
+            try window.firstResponder?.keyDown(with: #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code,
+            )))
+        }
+
+        // MARK: Selecting and drawing
+
+        @Test func aClickSelectsAndADoubleClickEdits() throws {
+            try press(x: 200, y: 660)
+            #expect(model.selection == ["empty"] && model.editingID == nil && textView == nil)
+            try press(x: 100, y: 200, .shift)
+            #expect(model.selection == ["empty", "ols"])
+            try press(x: 1170, y: 10)
+            #expect(model.selection.isEmpty)
+            try click(x: 200, y: 660)
+            #expect(model.editingID == "empty" && textView != nil)
+        }
+
+        @Test func draggingIsShownAtOnceAndDoneWhenTheButtonComesUp() throws {
+            let before = try #require(model.shape("empty"))
+            try canvas.mouseDown(with: event(.leftMouseDown, 200, 660))
+            try canvas.mouseDragged(with: event(.leftMouseDragged, 230, 640))
+            #expect(model.shape("empty") == before && !model.session.canUndo)
+            #expect(model.shownPage.objects.contains { if case let .shape(shape) = $0 { shape.id == "empty" && shape.x == before.x + 30 } else { false } })
+            try canvas.mouseUp(with: event(.leftMouseUp, 240, 640))
+            #expect(model.shape("empty")?.x == before.x + 40 && model.shape("empty")?.y == before.y - 20 && model.preview == nil)
+            model.undo()
+            #expect(model.shape("empty") == before && !model.session.canUndo)
+        }
+
+        @Test func aNewVersionOfTheFileEndsTheDrag() throws {
+            try canvas.mouseDown(with: event(.leftMouseDown, 200, 660))
+            try canvas.mouseDragged(with: event(.leftMouseDragged, 230, 640))
+            let ticket = model.session.beginDiskRead()
+            #expect(model.endDiskRead(.contents(Array(DrawingText.file("outside"))), ticket: ticket) == .loaded)
+            #expect(model.preview == nil && model.selection.isEmpty)
+            try canvas.mouseUp(with: event(.leftMouseUp, 240, 640))
+            #expect(model.shape("a")?.text == "outside" && model.page.objects.count == 2)
+        }
+
+        @Test func drawingAShapeSelectsItAndGoesBackToSelecting() throws {
+            model.tool = .shape(.ellipse)
+            try drag((100, 740), (200, 800))
+            #expect(model.selection == ["ellipse-1"] && model.tool == .select)
+            #expect(model.shape("ellipse-1")?.rect == CGRect(x: 100, y: 740, width: 100, height: 60))
+        }
+
+        @Test func aTextBoxOpensAtOnceGrowsAndVanishesIfItStaysEmpty() throws {
+            model.tool = .shape(.text)
+            try press(x: 400, y: 740)
+            #expect(model.editingID == "text-1")
+            textView?.insertText("one\ntwo\nthree", replacementRange: NSRange(location: NSNotFound, length: 0))
+            #expect((model.shape("text-1")?.height ?? 0) > 40)
+            textView?.cancelOperation(nil)
+            #expect(model.shape("text-1")?.text == "one\ntwo\nthree")
+            model.tool = .shape(.text)
+            try press(x: 700, y: 740)
+            textView?.cancelOperation(nil)
+            #expect(model.shapes.count { $0.kind == .text } == 2)
+        }
+
+        @Test func connectorLabelsCanBeEdited() throws {
+            model.tool = .arrow
+            try drag((100, 760), (500, 760))
+            #expect(model.selection == ["connector-1"])
+            try click(x: 250, y: 760)
+            #expect(model.editingID == "connector-1")
+            textView?.insertText("$x$", replacementRange: NSRange(location: NSNotFound, length: 0))
+            #expect(model.session.drawing.object("connector-1")?.label.text == "$x$")
+            #expect(abs((textView?.frame.midX ?? 0) - 300) < 1 && abs((textView?.frame.midY ?? 0) - 760) < 1)
+        }
+
+        // MARK: Keyboard and menus
+
+        @Test func keysWorkOnTheSelection() throws {
+            try press(x: 200, y: 660)
+            try key("\u{F703}", code: 124)
+            try key("\u{F701}", code: 125, .shift)
+            #expect(model.shape("empty")?.x == 61 && model.shape("empty")?.y == 610)
+            try key("H")
+            #expect(model.editingID == "empty" && model.shape("empty")?.text == "H")
+            textView?.cancelOperation(nil)
+            try key("\u{7F}", code: 51)
+            #expect(model.shape("empty") == nil && model.selection.isEmpty)
+            try press(x: 100, y: 200)
+            try key("\u{1B}", code: 53)
+            #expect(model.selection.isEmpty)
+        }
+
+        @Test func pastingMakesCopiesOrText() throws {
+            let shape = try #require(model.session.drawing.object("ols"))
+            model.paste(Clipboard.text(for: [shape]))
+            #expect(model.selection == ["rectangle-1"] && model.shape("rectangle-1")?.x == 60 && model.shape("rectangle-1")?.text == shape.label.text)
+            model.paste("Some\ttext\n")
+            #expect(model.selection == ["text-1"] && model.shape("text-1")?.text == "Some    text")
+            let count = model.page.objects.count
+            model.paste(" \n ")
+            #expect(model.page.objects.count == count)
+        }
+
+        @Test func menuItemsAreOnlyThereWhenTheyWork() throws {
+            #expect(!model.canPerform(.duplicate) && model.canPerform(.selectAll) && !model.canPerform(.align(.left)))
+            model.perform(.selectAll)
+            #expect(model.canPerform(.align(.left)) && model.canPerform(.group) && !model.canPerform(.ungroup))
+            model.perform(.group)
+            #expect(model.canPerform(.ungroup) && !model.canPerform(.align(.left)), "one group is one thing")
+            for action in ObjectAction.order + ObjectAction.alignment + [.duplicate, .ungroup, .delete] { model.perform(action) }
+            while model.session.canUndo { model.undo() }
+            #expect(try model.page == DocumentModel.sample().page)
+        }
+
+        @Test func quickChangesInThePanelAreOneStep() throws {
+            var time = Date(timeIntervalSince1970: 0)
+            let model = try DocumentModel(session: DrawingSession(Array(DrawingText.file("x"))), preferences: CanvasPreferences(defaults: nil)) { time }
+            for (width, pause) in [(2.0, 0.1), (3, 0.1), (4, 5)] {
+                time += pause
+                model.perform(model.page.changing(["a"]) { $0.stroke.width = width }, name: "width")
+            }
+            model.undo()
+            #expect(model.shape("a")?.stroke.width == 3)
+            model.undo()
+            #expect(model.shape("a")?.stroke.width == 1.5 && !model.session.canUndo)
+        }
+
+        // MARK: Labels
 
         @Test func clickingALabelPutsTheCursorWhereTheClickWas() throws {
             let shape = try #require(model.shapes.first { $0.id == "bad" })
@@ -152,7 +295,7 @@
             let canvas = CanvasView(model: model)
             #expect(canvas.bounds == CGRect(x: -340, y: 0, width: 1520, height: 820))
             #expect(canvas.frame.size == canvas.bounds.size)
-            #expect(model.topShape(at: CGPoint(x: -250, y: 120))?.id == "a")
+            #expect(model.object(at: CGPoint(x: -250, y: 120), unit: 1, reach: 6)?.id == "a")
         }
     }
 #endif

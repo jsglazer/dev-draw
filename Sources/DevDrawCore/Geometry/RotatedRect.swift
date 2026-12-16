@@ -20,7 +20,7 @@ public struct RotatedRect: Equatable, Sendable {
         return DrawingPoint(x: x + width / 2 + dx * cos(angle) - dy * sin(angle), y: y + height / 2 + dx * sin(angle) + dy * cos(angle))
     }
 
-    var corners: [DrawingPoint] { [(0, 0), (1, 0), (1, 1), (0, 1)].map { point(atX: $0.0, y: $0.1) } }
+    public var corners: [DrawingPoint] { [(0, 0), (1, 0), (1, 1), (0, 1)].map { point(atX: $0.0, y: $0.1) } }
 
     public func contains(x pointX: Double, y pointY: Double) -> Bool {
         let angle = -degrees * .pi / 180

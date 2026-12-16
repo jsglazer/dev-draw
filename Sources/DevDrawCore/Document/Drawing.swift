@@ -27,9 +27,44 @@ public enum DrawingObject: Equatable, Sendable, Identifiable {
     }
 
     public var label: ObjectLabel {
+        get {
+            switch self {
+            case let .shape(shape): shape.label
+            case let .connector(connector): connector.label
+            }
+        }
+        set { change({ $0.label = newValue }, { $0.label = newValue }) }
+    }
+
+    public var stroke: Stroke {
+        get {
+            switch self {
+            case let .shape(shape): shape.stroke
+            case let .connector(connector): connector.stroke
+            }
+        }
+        set { change({ $0.stroke = newValue }, { $0.stroke = newValue }) }
+    }
+
+    /// Objects of a page with the same group name are selected together.
+    public var group: String? {
+        get {
+            switch self {
+            case let .shape(shape): shape.group
+            case let .connector(connector): connector.group
+            }
+        }
+        set { change({ $0.group = newValue }, { $0.group = newValue }) }
+    }
+
+    private mutating func change(_ changeShape: (inout DrawingShape) -> Void, _ changeConnector: (inout Connector) -> Void) {
         switch self {
-        case let .shape(shape): shape.label
-        case let .connector(connector): connector.label
+        case var .shape(shape):
+            changeShape(&shape)
+            self = .shape(shape)
+        case var .connector(connector):
+            changeConnector(&connector)
+            self = .connector(connector)
         }
     }
 }
@@ -41,9 +76,17 @@ public struct ObjectLabel: Equatable, Sendable {
     public var style: LabelStyle
 }
 
-public enum ShapeKind: String, CaseIterable, Sendable { case rectangle, ellipse, diamond, triangle, parallelogram, cylinder, text }
+public enum ShapeKind: String, CaseIterable, Sendable { case rectangle, ellipse, diamond, triangle, parallelogram, cylinder, path, text }
 public enum Dash: String, CaseIterable, Sendable { case solid, dashed, dotted }
 public enum Arrowhead: String, CaseIterable, Sendable { case none, arrow }
+
+/// How a connector gets from one point to the next.
+public enum Routing: String, CaseIterable, Sendable {
+    case straight
+    /// Only horizontal and vertical lines.
+    case elbow
+    case curved
+}
 
 public struct Stroke: Equatable, Sendable {
     /// Nil draws no line.
@@ -59,6 +102,12 @@ public struct DrawingShape: Equatable, Sendable, Identifiable {
     public var x, y, width, height: Double
     /// Clockwise, in degrees, about the centre.
     public var rotation = 0.0
+    /// The corners of a `path`, as fractions of the frame. Other kinds have none.
+    public var points: [DrawingPoint] = []
+    /// Whether the last corner of a `path` is joined to the first.
+    public var isClosed = false
+    /// Whether a `path` is a curve through its points.
+    public var isSmooth = false
     /// Nil leaves the shape transparent.
     public var fill: RGBA?
     public var stroke: Stroke
@@ -68,6 +117,7 @@ public struct DrawingShape: Equatable, Sendable, Identifiable {
     public var verticalAlignment: VerticalAlignment
     /// Space between the frame and the text.
     public var padding: Double
+    public var group: String?
     var extra: [JSONMember] = []
 
     /// A shape with the default look of its kind.
@@ -79,7 +129,7 @@ public struct DrawingShape: Equatable, Sendable, Identifiable {
         self.width = width
         self.height = height
         let isText = kind == .text
-        fill = isText ? nil : DrawingDefaults.fill
+        fill = isText || kind == .path ? nil : DrawingDefaults.fill
         stroke = Stroke(color: isText ? nil : DrawingDefaults.stroke, width: DrawingDefaults.strokeWidth)
         label = ObjectLabel(style: LabelStyle(alignment: isText ? .left : .center))
         verticalAlignment = isText ? .top : .middle
@@ -106,10 +156,12 @@ public struct Connector: Equatable, Sendable, Identifiable {
     public var from, to: ConnectorEnd
     /// Bend points between the two ends.
     public var points: [DrawingPoint] = []
+    public var routing = Routing.straight
     public var stroke = Stroke(color: DrawingDefaults.stroke, width: DrawingDefaults.strokeWidth)
     public var startArrow = Arrowhead.none
     public var endArrow = Arrowhead.arrow
     public var label = ObjectLabel(style: LabelStyle(alignment: .center))
+    public var group: String?
     var extra: [JSONMember] = []
 
     public init(id: String, from: ConnectorEnd, to: ConnectorEnd) {
@@ -172,9 +224,14 @@ enum DrawingLimits {
     static let distance = 0.0 ... 10000.0
     static let fontSize = 1.0 ... 1000.0
     static let fraction = 0.0 ... 1.0
+    /// Points of one path or connector.
+    static let maxPoints = 5000
 }
 
 public extension Drawing {
+    /// What a new file starts with.
+    static let blank = Drawing(pages: [Page(id: "page-1", objects: [])])
+
     func page(holding id: String) -> Page? { pages.first { $0.objects.contains { $0.id == id } } }
     func object(_ id: String) -> DrawingObject? { pages.lazy.flatMap(\.objects).first { $0.id == id } }
 

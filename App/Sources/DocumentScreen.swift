@@ -24,13 +24,16 @@ struct DocumentScreen: View {
     #if os(iOS)
         @State private var showsSettings = false
         private let canEdit = UIDevice.current.userInterfaceIdiom == .pad
+        @State private var showsInspector = false
+        @State private var knowsWidth = false
     #else
+        @State private var showsInspector = true
         private let canEdit = true
     #endif
 
     var body: some View {
         #if os(macOS)
-            content.frame(minWidth: 500, minHeight: 350).toolbar { zoomButtons }
+            content.frame(minWidth: 600, minHeight: 350).toolbar { zoomButtons; panelButtons }
         #else
             NavigationStack {
                 content
@@ -41,6 +44,7 @@ struct DocumentScreen: View {
                         ToolbarItem(placement: .cancellationAction) { Button("Done", action: onDone) }
                         if canEdit { undoButtons }
                         zoomButtons
+                        panelButtons
                         ToolbarItem(placement: .primaryAction) { Button("Style", systemImage: "paintpalette") { showsSettings = true } }
                     }
             }
@@ -51,12 +55,31 @@ struct DocumentScreen: View {
     private var content: some View {
         VStack(spacing: 0) {
             DiskNotice(model: model)
-            Canvas(model: model, zoom: $model.zoom, background: theme.platformColor("bg")).ignoresSafeArea(.keyboard)
+            if canEdit { ToolStrip(model: model) }
+            Canvas(model: model, zoom: $model.zoom, background: theme.platformColor("bg"), accent: theme.platformColor("accent")).ignoresSafeArea(.keyboard)
             if model.pageCount > 1 {
                 Text("Showing page 1 of \(model.pageCount)").font(.callout).foregroundStyle(theme.color("muted")).padding(6)
             }
         }
         .background(theme.color("bg"))
+        .inspector(isPresented: $showsInspector) { Inspector(model: model).inspectorColumnWidth(min: 240, ideal: 270, max: 340) }
+        .sheet(isPresented: $model.showsExport) { ExportSheet(model: model) }
+        #if os(iOS)
+            // In a narrow window the inspector would leave little room for the page, or even cover it as a sheet.
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                guard !knowsWidth, width > 0 else { return }
+                knowsWidth = true
+                showsInspector = canEdit && width > 1000
+            }
+        #endif
+    }
+
+    @ToolbarContentBuilder private var panelButtons: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("Export", systemImage: "square.and.arrow.up") { model.showsExport = true }.disabled(model.page.objects.isEmpty)
+                .help("Export as PNG, PDF or SVG")
+            if canEdit { Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }.help("Show or hide the inspector") }
+        }
     }
 
     @ToolbarContentBuilder private var zoomButtons: some ToolbarContent {

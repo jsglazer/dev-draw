@@ -5,6 +5,8 @@ public enum EditCommand: Equatable, Sendable {
     case remove(id: String)
     /// Replaces the object that has the same ID.
     case update(DrawingObject)
+    /// Puts the objects of a page in another order, from back to front. The list must hold every object of the page once.
+    case reorder(page: String, ids: [String])
     /// Replaces the whole drawing, when it was loaded from disk.
     case load(Drawing)
 }
@@ -20,6 +22,8 @@ public enum EditError: Error, Equatable, Sendable {
     case shapeInUse(String, connector: String)
     /// A number is not finite or is outside the limits of the file format.
     case valueOutOfRange(String)
+    /// A new order does not hold every object of the page once.
+    case incompleteOrder(page: String)
     case label(LabelError)
 }
 
@@ -50,10 +54,23 @@ extension Drawing {
             pages[page].objects[index] = try object.validated(on: pages[page])
             return .update(old)
 
+        case let .reorder(pageID, ids):
+            return try reorder(pageID, ids)
+
         case let .load(drawing):
             defer { self = drawing }
             return .load(self)
         }
+    }
+
+    private mutating func reorder(_ pageID: String, _ ids: [String]) throws(EditError) -> EditCommand {
+        guard let page = pages.firstIndex(where: { $0.id == pageID }) else { throw .unknownPage(pageID) }
+        let old = pages[page].objects
+        let byID = Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0) })
+        let new = ids.compactMap { byID[$0] }
+        guard new.count == old.count, ids.count == old.count, Set(ids).count == old.count else { throw .incompleteOrder(page: pageID) }
+        pages[page].objects = new
+        return .reorder(page: pageID, ids: old.map(\.id))
     }
 
     private func position(of id: String) throws(EditError) -> (page: Int, index: Int) {
@@ -78,6 +95,8 @@ private extension DrawingObject {
             shape.rotation = try check(shape.rotation, in: DrawingLimits.rotation)
             shape.radius = try check(shape.radius, in: DrawingLimits.distance)
             shape.padding = try check(shape.padding, in: DrawingLimits.distance)
+            guard shape.kind == .path ? 2 ... DrawingLimits.maxPoints ~= shape.points.count : shape.points.isEmpty else { throw .valueOutOfRange(id) }
+            for index in shape.points.indices { shape.points[index] = try check(shape.points[index], in: DrawingLimits.fraction, digits: Precision.fractions) }
             shape.stroke.width = try check(shape.stroke.width, in: DrawingLimits.strokeWidth)
             shape.fill = shape.fill?.roundedToBytes
             shape.stroke.color = shape.stroke.color?.roundedToBytes
@@ -88,6 +107,7 @@ private extension DrawingObject {
             for target in connector.targets where !shapes.contains(target) { throw .missingShape(target, connector: id) }
             connector.from.place = try check(connector.from.place)
             connector.to.place = try check(connector.to.place)
+            guard connector.points.count <= DrawingLimits.maxPoints else { throw .valueOutOfRange(id) }
             for index in connector.points.indices { connector.points[index] = try check(connector.points[index], in: DrawingLimits.coordinate) }
             connector.stroke.width = try check(connector.stroke.width, in: DrawingLimits.strokeWidth)
             connector.stroke.color = connector.stroke.color?.roundedToBytes

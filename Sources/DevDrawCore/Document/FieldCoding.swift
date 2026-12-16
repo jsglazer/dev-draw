@@ -92,6 +92,13 @@ struct FieldReader {
         return optional(key, default: fallback, expecting: "one of \(names)") { $0.string.flatMap(Value.init) }
     }
 
+    mutating func flag(_ key: String, default fallback: Bool) -> Bool { optional(key, default: fallback, expecting: "true or false") { $0.bool } }
+
+    /// The name of a group, or nil if the object is in none.
+    mutating func group() -> String? {
+        optional("group", default: nil, expecting: "a name in quotes") { value -> String?? in value.string.flatMap { $0.isEmpty ? nil : .some($0) } }
+    }
+
     /// A colour, or nil for "none".
     mutating func paint(_ key: String, default fallback: RGBA?) -> RGBA? {
         optional(key, default: fallback, expecting: "a colour such as \"#3366CC\" or \"#3366CC80\", or \"none\"") { value -> RGBA?? in
@@ -131,6 +138,12 @@ struct FieldReader {
         return DrawingPoint(x: x, y: y)
     }
 
+    static func points(_ value: JSONValue, in range: ClosedRange<Double>, digits: Int = Precision.points) -> [DrawingPoint]? {
+        guard let items = value.array, items.count <= DrawingLimits.maxPoints else { return nil }
+        let points = items.compactMap { point($0, in: range, digits: digits) }
+        return points.count == items.count ? points : nil
+    }
+
     static func describe(_ range: ClosedRange<Double>) -> String {
         "a number from \(Precision.text(range.lowerBound)) to \(Precision.text(range.upperBound))"
     }
@@ -145,6 +158,10 @@ struct FieldWriter {
 
     mutating func add(_ key: String, _ value: Double, unless fallback: Double) {
         if value != fallback { add(key, value) }
+    }
+
+    mutating func addFlag(_ key: String, _ value: Bool) {
+        if value { add(key, .bool(true)) }
     }
 
     mutating func add<Value: RawRepresentable & Equatable>(_ key: String, _ value: Value, unless fallback: Value) where Value.RawValue == String {

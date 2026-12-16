@@ -220,6 +220,35 @@ struct LabelDrawingTests {
         )))
     }
 
+    /// The outlines for SVG cover what is drawn on screen: text, underlines, equations and their colours.
+    @Test func outlinesMatchTheDrawnLabel() throws {
+        for label in try LabelFixture.load() {
+            let layout = try LabelLayout(source: label.text, style: label.style, width: 240)
+            let origin = CGPoint(x: 100, y: 10)
+            let drawn = try Bitmap(width: 900, height: 500, scale: 2) { layout.draw(in: $0, at: origin) }
+            let rebuilt = try Bitmap(width: 900, height: 500, scale: 2) { context in
+                for part in layout.parts(at: origin) {
+                    switch part {
+                    case let .fill(path, color):
+                        context.addPath(path)
+                        context.setFillColor(color)
+                        context.fillPath()
+                    case let .stroke(path, color, width, dash):
+                        context.addPath(path)
+                        context.setStrokeColor(color)
+                        context.setLineWidth(width)
+                        context.setLineDash(phase: 0, lengths: dash)
+                        context.strokePath()
+                        context.setLineDash(phase: 0, lengths: [])
+                    case .picture: Issue.record("\(label.name) has only characters of the bundled fonts")
+                    }
+                }
+            }
+            #expect((drawn.inkBounds == nil) == layout.parts(at: origin).isEmpty)
+            #expect(drawn.contradictions(with: rebuilt) == 0, "\(label.name)")
+        }
+    }
+
     @Test func equationsTakeTheTextColour() throws {
         let style = LabelStyle(size: 30, color: RGBA(red: 1, green: 0, blue: 0))
         let layout = try LabelLayout(source: "$X$", style: style, width: 100)
@@ -230,7 +259,7 @@ struct LabelDrawingTests {
 }
 
 /// A small white bitmap with y pointing down.
-private struct Bitmap {
+struct Bitmap {
     let width, height: Int
     private var pixels: [UInt8]
 
@@ -272,6 +301,33 @@ private struct Bitmap {
             if !areas.contains(where: { $0.contains(point) }) { largest = max(largest, abs(Int(pixels[index]) - Int(other.pixels[index]))) }
         }
         return largest
+    }
+
+    /// The pixels that are strongly coloured in one picture while the other is plain white there and right beside it. Glyphs and outlines are
+    /// smoothed in their own ways, which moves an edge by a fraction of a pixel.
+    func contradictions(with other: Bitmap) -> Int { strayPixels(comparedWith: other) + other.strayPixels(comparedWith: self) }
+
+    private func strayPixels(comparedWith other: Bitmap) -> Int {
+        pixels.withUnsafeBufferPointer { mine in
+            other.pixels.withUnsafeBufferPointer { theirs in
+                var count = 0
+                for y in 1 ..< height - 1 {
+                    for x in 1 ..< width - 1 {
+                        let start = (y * width + x) * 4
+                        guard min(mine[start], mine[start + 1], mine[start + 2]) < 90 else { continue }
+                        var isAlone = true
+                        for row in y - 1 ... y + 1 {
+                            for column in x - 1 ... x + 1 {
+                                let near = (row * width + column) * 4
+                                if min(theirs[near], theirs[near + 1], theirs[near + 2]) < 250 { isAlone = false }
+                            }
+                        }
+                        if isAlone { count += 1 }
+                    }
+                }
+                return count
+            }
+        }
     }
 
     func ink(in area: CGRect) -> Int { inkedPixels.filter { area.contains(CGPoint(x: $0.x, y: $0.y)) }.count }

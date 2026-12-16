@@ -27,7 +27,15 @@ final class DocumentModel {
     }
 
     private(set) var session: DrawingSession
-    private(set) var editingID: DrawingShape.ID?
+    private(set) var editingID: DrawingObject.ID?
+    /// IDs of the selected objects. A group is always selected as a whole.
+    private(set) var selection: Set<DrawingObject.ID> = []
+    /// What the drag in progress would do if it ended now.
+    private(set) var preview: CanvasDrag.Step?
+    var tool = CanvasTool.select { didSet { if tool != .select { endEditing() } } }
+    /// Lets taps add to the selection, for a screen without a Shift key.
+    var selectsSeveral = false
+    var showsExport = false
     private(set) var message: Message?
     var zoom: CGFloat = 1
 
@@ -37,56 +45,142 @@ final class DocumentModel {
     @ObservationIgnored private let now: () -> Date
     /// Counts label edits, so that everything typed into a label in one go is one undo step.
     @ObservationIgnored private var labelEdits = 0
+    @ObservationIgnored private var drag: CanvasDrag?
+    @ObservationIgnored private var lastChange: (name: String, time: Date, number: Int)?
+    /// Draws the page and knows how large the labels are.
+    @ObservationIgnored let renderer = DrawingRenderer()
+    let preferences: CanvasPreferences
+    /// The middle of the part of the page that is on screen, where pasted text goes.
+    @ObservationIgnored var visibleCenter = CGPoint(x: 590, y: 410)
 
-    init(session: DrawingSession, now: @escaping () -> Date = Date.init) {
+    init(session: DrawingSession, preferences: CanvasPreferences = .shared, now: @escaping () -> Date = Date.init) {
         self.session = session
+        self.preferences = preferences
         self.now = now
     }
 
-    /// A new drawing. Until milestone 3 adds drawing tools it starts with the sample labels, because an empty one could not be used.
-    static func newSession() throws -> DrawingSession {
-        guard let url = Bundle.main.url(forResource: "sample", withExtension: "devdraw") else { throw CocoaError(.fileNoSuchFile) }
-        return try DrawingSession(Array(Data(contentsOf: url)), isNew: true)
-    }
+    static func newSession() throws -> DrawingSession { try DrawingSession(DrawingWriter.write(.blank), isNew: true) }
 
     /// Only the first page is shown until milestone 6 adds pages.
     var page: Page { session.drawing.pages[0] }
     var pageCount: Int { session.drawing.pages.count }
+    /// The page with the drag in progress.
+    var shownPage: Page { preview.map { session.drawing.applying($0.commands).page(page.id) } ?? page }
 
     func shape(_ id: DrawingShape.ID) -> DrawingShape? { session.drawing.shape(id) }
 
-    func topShape(at point: CGPoint) -> DrawingShape? {
-        for case let .shape(shape) in page.objects.reversed() where shape.frame.contains(x: point.x, y: point.y) { return shape }
-        return nil
+    // MARK: Changing the drawing
+
+    /// Carries out commands as one undo step.
+    /// - Parameter name: changes with the same name that follow each other quickly become one step, such as while dragging in a colour picker.
+    func perform(_ commands: [EditCommand], name: String? = nil) {
+        guard !commands.isEmpty else { return }
+        var key: String?
+        if let name {
+            let time = now(), last = lastChange
+            let continues = last?.name == name && time.timeIntervalSince(last?.time ?? .distantPast) < 1
+            let number = (last?.number ?? 0) + (continues ? 0 : 1)
+            lastChange = (name, time, number)
+            key = "\(name) \(number)"
+        }
+        // Refused only if something would end up outside the limits of the file format. Then nothing happens.
+        try? session.perform(commands, mergeKey: key)
+        sessionChanged()
     }
 
-    // MARK: Editing
-
-    func beginEditing(_ id: DrawingShape.ID) {
-        labelEdits += 1
-        editingID = id
-    }
-
-    func endEditing() { editingID = nil }
-
-    func setText(_ text: String, of id: DrawingShape.ID) {
-        guard var shape = shape(id), shape.label.text != text else { return }
-        shape.label.text = text
-        // The label editor has already applied the length limit, which is all that could be refused here.
-        try? session.perform([.update(.shape(shape))], mergeKey: "label \(labelEdits)")
+    /// Call after every change of the session.
+    private func sessionChanged() {
+        // A drag works on the page as it was. If that has changed, its result would overwrite the change.
+        cancelDrag()
+        let existing = selection.intersection(page.objects.map(\.id))
+        if existing != selection { selection = existing }
         host?.sessionDidChange()
     }
+
+    func select(_ ids: Set<DrawingObject.ID>) { if ids != selection { selection = ids } }
 
     func undo() {
         endEditing()
         session.undo()
-        host?.sessionDidChange()
+        sessionChanged()
     }
 
     func redo() {
         endEditing()
         session.redo()
-        host?.sessionDidChange()
+        sessionChanged()
+    }
+
+    // MARK: Labels
+
+    func beginEditing(_ id: DrawingObject.ID) {
+        labelEdits += 1
+        editingID = id
+        select(page.expanded([id]))
+    }
+
+    func endEditing() {
+        guard let id = editingID else { return }
+        editingID = nil
+        // A text box without text cannot be seen, so nobody could delete it.
+        if let shape = shape(id), shape.kind == .text, shape.label.text.isEmpty, shape.fill == nil, shape.stroke.color == nil { perform(page.removing([id])) }
+    }
+
+    /// - Parameter height: what the text needs now. A text box that is too low for it grows.
+    func setText(_ text: String, height: Double, of id: DrawingObject.ID) {
+        guard var object = session.drawing.object(id), object.label.text != text else { return }
+        object.label.text = text
+        if case var .shape(shape) = object, shape.kind == .text, shape.verticalAlignment == .top {
+            shape.height = max(shape.height, (height + 2 * shape.padding).rounded(.up))
+            object = .shape(shape)
+        }
+        // The label editor has already applied the length limit, which is all that could be refused here.
+        try? session.perform([.update(object)], mergeKey: "label \(labelEdits)")
+        sessionChanged()
+    }
+
+    // MARK: Pointer
+
+    /// - Parameters:
+    ///   - unit: the size of one point of the screen on the page.
+    ///   - reach: how far beside a line or handle still counts, in points of the screen.
+    /// - Returns: what was taken hold of.
+    @discardableResult
+    func press(at point: CGPoint, unit: Double, reach: Double, modifiers: CanvasDrag.Modifiers = []) -> CanvasDrag {
+        let state = CanvasState(
+            drawing: session.drawing, pageID: page.id, selection: selection, tool: tool, snap: preferences.snapSettings(unit: unit), unit: unit, reach: reach,
+        )
+        let drag = CanvasDrag(state, at: DrawingPoint(point), modifiers: modifiers, labelSize: renderer.labelSize)
+        self.drag = drag
+        return drag
+    }
+
+    func move(to point: CGPoint, modifiers: CanvasDrag.Modifiers = []) {
+        guard let step = drag?.move(to: DrawingPoint(point), modifiers: modifiers) else { return }
+        if step != preview { preview = step }
+    }
+
+    /// Ends the drag and carries it out.
+    /// - Returns: the new text box, whose label should be opened at once.
+    @discardableResult
+    func release(at point: CGPoint, modifiers: CanvasDrag.Modifiers = []) -> DrawingObject.ID? {
+        guard let step = drag?.end(at: DrawingPoint(point), modifiers: modifiers) else { return nil }
+        cancelDrag()
+        perform(step.commands)
+        select(step.selection.intersection(page.objects.map(\.id)))
+        guard let created = step.created, session.drawing.object(created) != nil else { return nil }
+        // The next press selects again, as in other drawing apps.
+        tool = .select
+        return shape(created)?.kind == .text ? created : nil
+    }
+
+    func cancelDrag() {
+        drag = nil
+        if preview != nil { preview = nil }
+    }
+
+    func object(at point: CGPoint, unit: Double, reach: Double) -> DrawingObject? {
+        page.object(at: DrawingPoint(point), tolerance: reach * unit, labelSize: renderer.labelSize)
     }
 
     // MARK: Saving and reloading
@@ -98,7 +192,7 @@ final class DocumentModel {
 
     func endDiskRead(_ state: DrawingSession.DiskState, ticket: DrawingSession.ReadTicket) -> DrawingSession.DiskOutcome {
         let outcome = keepingEditorIfUnchanged { $0.endDiskRead(state, ticket: ticket, isTyping: isComposing()) }
-        host?.sessionDidChange()
+        if outcome == .loaded { sessionChanged() } else { host?.sessionDidChange() }
         return outcome
     }
 
@@ -106,14 +200,14 @@ final class DocumentModel {
     func restore(_ bytes: [UInt8]) throws {
         endEditing()
         try session.restore(bytes)
-        host?.sessionDidChange()
+        sessionChanged()
     }
 
     func useDiskVersion() {
         endEditing()
         message = nil
         session.useDiskVersion()
-        host?.sessionDidChange()
+        sessionChanged()
     }
 
     /// Puts the version on disk aside, then saves the user's own. Without a copy nothing is overwritten.
@@ -135,9 +229,9 @@ final class DocumentModel {
 
     /// A label stays open when someone else changes another part of the drawing. It closes if its own shape changed.
     private func keepingEditorIfUnchanged<Result>(_ change: (inout DrawingSession) -> Result) -> Result {
-        let before = editingID.flatMap(shape)
+        let before = editingID.flatMap(session.drawing.object)
         let result = change(&session)
-        if let editingID, shape(editingID) != before { endEditing() }
+        if let editingID, session.drawing.object(editingID) != before { endEditing() }
         return result
     }
 

@@ -49,10 +49,10 @@
 
     /// The menu bar. Commands go to the first object in the responder chain that handles them: the label, the document or the app.
     @MainActor
-    private enum MainMenu {
+    enum MainMenu {
         static func make() -> NSMenu {
             let menu = NSMenu()
-            for submenu in [app, file, edit, view, window, help] {
+            for submenu in [app, file, edit, arrange, view, window, help] {
                 let item = NSMenuItem()
                 item.submenu = submenu()
                 menu.addItem(item)
@@ -109,6 +109,8 @@
                 item("Duplicate", "duplicateDocument:", "s", [.command, .shift]),
                 item("Rename…", "renameDocument:"),
                 item("Move To…", "moveDocument:"),
+                .separator(),
+                item("Export…", "exportDrawing:", "e", [.command, .shift]),
             ])
         }
 
@@ -120,8 +122,35 @@
                 item("Cut", "cut:", "x"),
                 item("Copy", "copy:", "c"),
                 item("Paste", "paste:", "v"),
+                item("Delete", "delete:"),
                 item("Select All", "selectAll:", "a"),
+                .separator(),
+                item(.duplicate, "d"),
             ])
+        }
+
+        /// An action that the document carries out on the selected objects.
+        private static func item(_ action: ObjectAction, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let item = NSMenuItem(title: action.title, action: #selector(DrawingDocument.performObjectAction(_:)), keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
+            item.representedObject = action
+            return item
+        }
+
+        private static func arrange() -> NSMenu {
+            let keys: [ObjectAction: (String, NSEvent.ModifierFlags)] = [
+                .group: ("g", .command), .ungroup: ("g", [.command, .shift]),
+                .layer(.front): ("]", [.command, .shift]), .layer(.forward): ("]", .command),
+                .layer(.backward): ("[", .command), .layer(.back): ("[", [.command, .shift]),
+            ]
+            func items(_ actions: [ObjectAction]) -> [NSMenuItem] { actions.map { item($0, keys[$0]?.0 ?? "", keys[$0]?.1 ?? .command) } }
+            return menu("Arrange", items(ObjectAction.order) + [.separator()] + items(ObjectAction.alignment) + [.separator()] + items(ObjectAction.grouping))
+        }
+
+        /// What a right click on the page shows.
+        static func objectMenu() -> NSMenu {
+            let lists = [ObjectAction.editing, ObjectAction.order, ObjectAction.grouping]
+            return menu("", Array(lists.map { $0.map { item($0) } }.joined(separator: [.separator()])))
         }
 
         private static func view() -> NSMenu {

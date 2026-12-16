@@ -123,9 +123,37 @@ extension LabelEditor: NSTextStorageDelegate {
 
 /// What the renderer has to know about the label that `view` is showing.
 @MainActor
-func editedLabel(_ shapeID: DrawingShape.ID?, _ view: LabelTextView?) -> DrawingRenderer.EditedLabel? {
-    guard let shapeID, let view else { return nil }
-    return .init(shapeID: shapeID, hasWideEquation: !view.editor.geometry.overflowingEquations.isEmpty)
+func editedLabel(_ objectID: DrawingObject.ID?, _ view: LabelTextView?) -> DrawingRenderer.EditedLabel? {
+    guard let objectID, let view else { return nil }
+    return .init(objectID: objectID, geometry: view.editor.geometry)
+}
+
+/// Where the text view for a label goes.
+struct LabelSpot {
+    let id: DrawingObject.ID
+    let label: ObjectLabel
+    let width: CGFloat
+    /// A turned shape is shown upright while its label is edited.
+    let isTurned: Bool
+    private let origin: (_ height: CGFloat) -> CGPoint
+
+    init?(_ object: DrawingObject, on page: Page) {
+        id = object.id
+        label = object.label
+        switch object {
+        case let .shape(shape):
+            width = shape.textWidth
+            isTurned = shape.rotation != 0
+            origin = { let origin = shape.textOrigin(height: $0); return CGPoint(x: origin.x, y: origin.y) }
+        case let .connector(connector):
+            guard let route = page.route(of: connector) else { return nil }
+            width = DrawingRenderer.connectorLabelWidth
+            isTurned = false
+            origin = { DrawingRenderer.labelOrigin(height: $0, on: route) }
+        }
+    }
+
+    func frame(height: CGFloat) -> CGRect { CGRect(origin: origin(height), size: CGSize(width: width, height: height)) }
 }
 
 /// Undo while a label is open: first what was typed there, step by step, then the changes to the drawing before that.

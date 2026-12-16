@@ -1,0 +1,118 @@
+import DevDrawCore
+import DevDrawRender
+import DevStyleKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Asks how to export the page, and hands the result to the system: a save panel on the Mac, the share sheet on iPad and iPhone.
+struct ExportSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dsTheme) private var theme
+    let model: DocumentModel
+    @AppStorage("exportFormat") private var format = ExportFormat.png
+    @AppStorage("exportIsTransparent") private var isTransparent = false
+    @AppStorage("exportScale") private var scale = 2
+    @State private var problem: String?
+    #if os(iOS)
+        @State private var shared: SharedFile?
+    #endif
+
+    var body: some View {
+        #if os(macOS)
+            VStack(spacing: 0) {
+                form
+                HStack {
+                    Spacer()
+                    Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Export…", action: export).keyboardShortcut(.defaultAction)
+                }
+                .padding([.horizontal, .bottom], 20)
+            }
+            .frame(width: 400)
+        #else
+            NavigationStack {
+                form
+                    .navigationTitle("Export")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
+                        ToolbarItem(placement: .confirmationAction) { Button("Export", action: export) }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+            .sheet(item: $shared) { file in ShareSheet(url: file.url) { dismiss() } }
+        #endif
+    }
+
+    private var form: some View {
+        Form {
+            Picker("Format", selection: $format) { ForEach(ExportFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) } }.pickerStyle(.segmented)
+            if format == .png { Picker("Size", selection: $scale) { ForEach([1, 2, 3, 4], id: \.self) { Text("\($0)×").tag($0) } } }
+            Toggle("Transparent background", isOn: $isTransparent)
+            if let problem { Text(problem).foregroundStyle(theme.color("error")) }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func export() {
+        do {
+            let data = try DrawingExporter.data(for: model.page, as: format, ExportOptions(isTransparent: isTransparent, scale: Double(scale)))
+            let name = (model.host?.drawingName ?? "Drawing") + "." + format.rawValue
+            problem = nil
+            #if os(macOS)
+                save(data, name)
+            #else
+                // Each export gets a folder of its own, so the file has the drawing's name. iOS empties this place by itself.
+                let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let url = folder.appending(path: name)
+                try data.write(to: url)
+                shared = SharedFile(url: url)
+            #endif
+        } catch { problem = error.localizedDescription }
+    }
+
+    #if os(macOS)
+        private func save(_ data: Data, _ name: String) {
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = name
+            panel.allowedContentTypes = [format.type]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            do {
+                try data.write(to: url, options: .atomic)
+                dismiss()
+            } catch { problem = error.localizedDescription }
+        }
+    #endif
+}
+
+private extension ExportFormat {
+    var type: UTType {
+        switch self {
+        case .png: .png
+        case .pdf: .pdf
+        case .svg: .svg
+        }
+    }
+}
+
+#if os(iOS)
+    private struct SharedFile: Identifiable {
+        let url: URL
+        var id: URL { url }
+    }
+
+    /// The system's share sheet, which can also save to Files.
+    private struct ShareSheet: UIViewControllerRepresentable {
+        let url: URL
+        let onDone: () -> Void
+
+        func makeUIViewController(context _: Context) -> UIActivityViewController {
+            let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            controller.completionWithItemsHandler = { _, completed, _, _ in if completed { onDone() } }
+            return controller
+        }
+
+        func updateUIViewController(_: UIActivityViewController, context _: Context) {}
+    }
+#endif
