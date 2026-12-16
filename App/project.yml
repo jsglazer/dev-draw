@@ -10,8 +10,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    MARKETING_VERSION: 1.0.2
-    CURRENT_PROJECT_VERSION: 3
+    MARKETING_VERSION: 1.0.3
+    CURRENT_PROJECT_VERSION: 4
     DEVELOPMENT_TEAM: PWGXN26URQ
     CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: NO
@@ -26,6 +26,7 @@ targetTemplates:
     type: application
     sources:
       - path: Sources
+      - path: Resources/Assets.xcassets
       - path: ../Docs/sample.devdraw
         buildPhase: resources
     dependencies:
@@ -37,6 +38,7 @@ targetTemplates:
       base:
         PRODUCT_NAME: DevDraw
         PRODUCT_BUNDLE_IDENTIFIER: com.jsglazer.dev-draw
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   # The editor tests run inside the app, because a text view needs a window. They share the package's label fixtures.
   Tests:
     type: bundle.unit-test
