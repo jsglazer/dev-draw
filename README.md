@@ -64,7 +64,7 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 - Prices such as `$100 or $200` stay text.
 - An equation that cannot be typeset shows its source in red. One that is wider than its shape stays visible and gets an orange warning mark.
 - A rotated label turns upright while you edit it and goes back afterwards.
-- Copying gives the Markdown and LaTeX source. Pasting takes plain text.
+- Copying gives the Markdown and LaTeX source. Pasting (⌘V, and Paste and Match Style) takes plain text.
 
 ## Checking files
 

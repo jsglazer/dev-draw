@@ -101,7 +101,16 @@
             return pasteboard.setString(editor.session.sourceText(of: displaySelection), forType: .string)
         }
 
-        override func paste(_: Any?) { pasteAsPlainText(nil) }
+        /// AppKit's own plain-text paste does nothing in this view, so every paste command reads the clipboard's text directly. That goes through the
+        /// same editing path as typing.
+        override func paste(_: Any?) { pasteText() }
+        override func pasteAsPlainText(_: Any?) { pasteText() }
+        override func pasteAsRichText(_: Any?) { pasteText() }
+
+        private func pasteText() {
+            guard !isComposing, NSPasteboard.general.availableType(from: [.string]) != nil else { return NSSound.beep() }
+            _ = readSelection(from: .general, type: .string)
+        }
     }
 
     extension LabelTextView: LabelEditorView {

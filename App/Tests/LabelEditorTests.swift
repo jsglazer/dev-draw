@@ -203,6 +203,26 @@ struct LabelEditorTests {
         #expect(cursor.maxY > line.baseline + 2 && cursor.maxY < line.baseline + 6)
     }
 
+    #if os(macOS)
+        @Test func pastingTextGoesIntoTheLabel() throws {
+            let fixture = try EditorFixture("ab")
+            fixture.moveCaret(to: 1)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("XY", forType: .string)
+            let item = NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+            #expect(fixture.view.validateUserInterfaceItem(item))
+            fixture.view.paste(nil)
+            #expect(fixture.source == "aXYb")
+            fixture.view.displaySelection = 0 ..< 1
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("$x^2$\tz\n", forType: .string)
+            fixture.view.pasteAsPlainText(nil)
+            #expect(fixture.source.hasPrefix("$x^2$"), "\(fixture.source)")
+            #expect(fixture.source.hasSuffix("XYb"), "\(fixture.source)")
+            #expect(fixture.editor.session.canUndo)
+        }
+    #endif
+
     @Test func theViewNeverLeavesTextKit2() throws {
         let fixture = try EditorFixture("a $x$ **b**")
         fixture.type("$y$ ")
