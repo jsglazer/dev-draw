@@ -63,7 +63,7 @@ extension DrawingShape {
     /// The marked places where a connector can be fixed, as fractions of the frame: the sides and the corners that are on the outline.
     var anchors: [DrawingPoint] {
         let corners: [(Double, Double)] = switch kind {
-        case .rectangle, .text: [(0, 0), (1, 0), (1, 1), (0, 1)]
+        case .rectangle, .text, .image: [(0, 0), (1, 0), (1, 1), (0, 1)]
         case .triangle: [(0, 1), (1, 1)]
         case .parallelogram: [(Self.slant, 0), (1, 0), (1 - Self.slant, 1), (0, 1)]
         case .ellipse, .diamond, .cylinder, .path: []

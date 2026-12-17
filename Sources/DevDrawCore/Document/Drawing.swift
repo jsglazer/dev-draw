@@ -1,3 +1,5 @@
+import Foundation
+
 /// A whole drawing, as it is stored in a `.devdraw` file.
 ///
 /// Every level keeps the fields it does not know in `extra`, so that saving never drops something a newer version or another tool has written.
@@ -80,7 +82,7 @@ public struct ObjectLabel: Equatable, Sendable {
     public var style: LabelStyle
 }
 
-public enum ShapeKind: String, CaseIterable, Sendable { case rectangle, ellipse, diamond, triangle, parallelogram, cylinder, path, text }
+public enum ShapeKind: String, CaseIterable, Sendable { case rectangle, ellipse, diamond, triangle, parallelogram, cylinder, path, text, image }
 public enum Dash: String, CaseIterable, Sendable { case solid, dashed, dotted }
 public enum Arrowhead: String, CaseIterable, Sendable { case none, arrow }
 
@@ -123,6 +125,8 @@ public struct DrawingShape: Equatable, Sendable, Identifiable {
     public var stroke: Stroke
     /// Corner radius. Only rectangles use it.
     public var radius = 0.0
+    /// The picture of an `image`, stretched over the frame. Other kinds have none.
+    public var image: ShapeImage?
     public var label: ObjectLabel
     public var verticalAlignment: VerticalAlignment
     /// Space between the frame and the text.
@@ -139,8 +143,8 @@ public struct DrawingShape: Equatable, Sendable, Identifiable {
         self.width = width
         self.height = height
         let isText = kind == .text
-        fill = isText || kind == .path ? nil : DrawingDefaults.fill
-        stroke = Stroke(color: isText ? nil : DrawingDefaults.stroke, width: DrawingDefaults.strokeWidth)
+        fill = isText || kind == .path || kind == .image ? nil : DrawingDefaults.fill
+        stroke = Stroke(color: isText || kind == .image ? nil : DrawingDefaults.stroke, width: DrawingDefaults.strokeWidth)
         label = ObjectLabel(style: LabelStyle(alignment: isText ? .left : .center))
         verticalAlignment = isText ? .top : .middle
         padding = isText ? 0 : DrawingDefaults.padding
@@ -158,6 +162,60 @@ public struct DrawingShape: Equatable, Sendable, Identifiable {
         }
         return (x + padding, top)
     }
+}
+
+/// A PNG, JPEG or GIF picture, kept in the file as a data URI.
+public struct ShapeImage: Hashable, Sendable {
+    public enum Format: String, CaseIterable, Sendable {
+        case png, jpeg, gif
+
+        public var mediaType: String { "image/\(rawValue)" }
+    }
+
+    public let format: Format
+    /// The bytes of the picture in Base64.
+    public let base64: String
+    /// Worked out once, so that a large picture is not hashed again every time it is drawn.
+    private let key: Int
+
+    /// Nil if the bytes are empty or larger than the limit.
+    public init?(format: Format, bytes: [UInt8]) {
+        self.init(format: format, base64: Data(bytes).base64EncodedString())
+    }
+
+    private init?(format: Format, base64: String) {
+        guard !base64.isEmpty, base64.utf8.count <= DrawingLimits.maxImageText else { return nil }
+        self.format = format
+        self.base64 = base64
+        key = base64.hashValue
+    }
+
+    /// Reads `data:image/png;base64,…`. draw.io leaves out `;base64`, so that is accepted too. Nil for anything that is not a PNG, JPEG or GIF in
+    /// valid Base64.
+    public init?(dataURI: String) {
+        guard dataURI.hasPrefix("data:"), let comma = dataURI.firstIndex(of: ",") else { return nil }
+        var type = dataURI[dataURI.index(dataURI.startIndex, offsetBy: 5) ..< comma].lowercased()
+        if type.hasSuffix(";base64") { type.removeLast(7) }
+        let formats = ["image/png": Format.png, "image/jpeg": .jpeg, "image/jpg": .jpeg, "image/gif": .gif]
+        let text = String(dataURI[dataURI.index(after: comma)...]).filter { !$0.isWhitespace }
+        guard let format = formats[type], let bytes = Data(base64Encoded: text), Self.format(of: bytes) == format else { return nil }
+        self.init(format: format, base64: text)
+    }
+
+    public var dataURI: String { "data:\(format.mediaType);base64,\(base64)" }
+    public var bytes: Data { Data(base64Encoded: base64) ?? Data() }
+
+    /// Which format the bytes really are, from their first bytes.
+    public static func format(of bytes: Data) -> Format? {
+        let head = [UInt8](bytes.prefix(8))
+        if head.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return .png }
+        if head.starts(with: [0xFF, 0xD8, 0xFF]) { return .jpeg }
+        if head.starts(with: Array("GIF8".utf8)) { return .gif }
+        return nil
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key && lhs.format == rhs.format && lhs.base64 == rhs.base64 }
+    public func hash(into hasher: inout Hasher) { hasher.combine(key) }
 }
 
 /// A line between two ends, each on a shape or at a fixed point.
@@ -229,6 +287,8 @@ enum DrawingDefaults {
 /// The values a file may hold. Anything outside these could hang or crash the layout.
 enum DrawingLimits {
     static let maxFileSize = 32 * 1024 * 1024
+    /// The Base64 text of one picture.
+    static let maxImageText = 16 * 1024 * 1024
     static let coordinate = -100_000.0 ... 100_000.0
     static let size = 0.01 ... 100_000.0
     static let rotation = -360.0 ... 360.0

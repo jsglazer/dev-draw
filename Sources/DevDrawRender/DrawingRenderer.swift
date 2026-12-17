@@ -98,6 +98,7 @@ public final class DrawingRenderer {
         }
         let outline = shape.outline
         if let fill = shape.fill { surface.fill(outline, fill) }
+        if let image = shape.image { surface.draw(image, in: CGRect(x: shape.x, y: shape.y, width: shape.width, height: shape.height)) }
         if let color = shape.stroke.color, shape.stroke.width > 0 { surface.stroke(outline, color, shape.stroke) }
         var geometry = editing?.geometry
         var isOutdated = false

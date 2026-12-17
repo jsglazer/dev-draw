@@ -16,6 +16,8 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 - The inspector sets fill, line and text colours, each with its own transparency, and line width, dash, arrowheads, corner radius, font and alignment.
 - Fonts: Inter, STIX Two Text, JetBrains Mono and Latin Modern (the font of LaTeX) are in the app and look the same on every device. Labels can also use system fonts such as Courier New, and any font you have installed on the Mac or added on iPad and iPhone in the settings. A device without the font shows Inter and says so; the drawing keeps the name.
 - Copy Format (⌥⌘C) and Paste Format (⌥⌘V) give the looks of one object to others, also in another drawing.
+- Pictures: paste a copied picture (PNG, JPEG, GIF, TIFF, HEIC) or a picture file copied in Finder. A large picture is shown at most 600 points wide or high and keeps all its pixels. The picture is stored in the drawing, so it needs nothing else on another device.
+- Paste from draw.io: copy one or many pictures in draw.io and paste them here. They keep their sizes and places to each other and land in the middle of the screen. Text boxes come along, and a picture's label becomes a text box under it, grouped with it. Other draw.io shapes and lines are left out.
 
 | | Mac | iPad |
 |---|---|---|
@@ -44,7 +46,7 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 
 **Export**
 
-- PNG, PDF and SVG, with or without a background. Text and equations are outlines in PDF and SVG, so they look the same everywhere and need no fonts. Emoji are the only images.
+- PNG, PDF and SVG, with or without a background. Text and equations are outlines in PDF and SVG, so they look the same everywhere and need no fonts. Pictures and emoji are images; SVG embeds them.
 - The picture is cut to the drawing, or shows the whole page if it has a size.
 
 **Files**

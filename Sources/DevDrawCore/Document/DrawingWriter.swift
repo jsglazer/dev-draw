@@ -63,6 +63,7 @@ public enum DrawingWriter {
             fields.addFlag("closed", shape.isClosed)
             fields.addFlag("smooth", shape.isSmooth)
         }
+        if let image = shape.image { fields.add("image", .string(image.dataURI)) }
         fields.addPaint("fill", shape.fill, unless: standard.fill)
         add(shape.stroke, unless: standard.stroke, to: &fields)
         fields.add("radius", shape.radius, unless: standard.radius)

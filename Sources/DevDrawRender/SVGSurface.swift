@@ -77,7 +77,13 @@ final class SVGSurface: DrawingSurface {
         }
     }
 
-    /// Emoji have no outlines. They are the only thing in an SVG that is not a path.
+    func draw(_ image: ShapeImage, in rect: CGRect) {
+        let size = [("x", rect.minX), ("y", rect.minY), ("width", rect.width), ("height", rect.height)]
+            .map { "\($0)=\"\(Self.number($1))\"" }.joined(separator: " ")
+        body += "<image \(size) preserveAspectRatio=\"none\" href=\"\(image.dataURI)\"/>\n"
+    }
+
+    /// Emoji have no outlines. Apart from pictures, they are the only thing in an SVG that is not a path.
     private func addPicture(of glyph: CGGlyph, _ font: CTFont, at point: CGPoint) {
         var glyph = glyph
         let box = CTFontGetBoundingRectsForGlyphs(font, .default, &glyph, nil, 1).insetBy(dx: -1, dy: -1)

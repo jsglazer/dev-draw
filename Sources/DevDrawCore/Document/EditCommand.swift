@@ -135,6 +135,7 @@ private extension DrawingObject {
             shape.radius = try check(shape.radius, in: DrawingLimits.distance)
             shape.padding = try check(shape.padding, in: DrawingLimits.distance)
             guard shape.kind == .path ? 2 ... DrawingLimits.maxPoints ~= shape.points.count : shape.points.isEmpty else { throw .valueOutOfRange(id) }
+            guard (shape.kind == .image) == (shape.image != nil) else { throw .valueOutOfRange(id) }
             for index in shape.points.indices { shape.points[index] = try check(shape.points[index], in: DrawingLimits.fraction, digits: Precision.fractions) }
             shape.stroke.width = try check(shape.stroke.width, in: DrawingLimits.strokeWidth)
             shape.fill = shape.fill?.roundedToBytes

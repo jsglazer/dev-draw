@@ -78,8 +78,8 @@ extension DrawingShape {
         let local = point.turned(by: -rotation, about: center).cgPoint
         let reach = max(tolerance, stroke.width / 2)
         guard CGRect(x: x, y: y, width: width, height: height).insetBy(dx: -reach, dy: -reach).contains(local) else { return .none }
-        // The whole frame of a text shape is its inside, though it has no outline to show for it.
-        if kind == .text { return .solid }
+        // The whole frame of a text shape or picture is its inside, though it has no outline to show for it.
+        if kind == .text || kind == .image { return .solid }
         let outline = outline
         if outline.copy(strokingWithWidth: 2 * reach, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(local) { return .solid }
         guard kind != .path || isClosed, outline.contains(local) else { return .none }

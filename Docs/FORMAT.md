@@ -67,7 +67,7 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 
 ## Shapes
 
-`type` is one of `rectangle`, `ellipse`, `diamond`, `triangle`, `parallelogram`, `cylinder`, `path` and `text`. A `text` shape is a label without an outline, and a `path` is a line or outline of your own (see Paths). Everything except the first six fields may be left out.
+`type` is one of `rectangle`, `ellipse`, `diamond`, `triangle`, `parallelogram`, `cylinder`, `path`, `text` and `image`. A `text` shape is a label without an outline, a `path` is a line or outline of your own (see Paths), and an `image` is a picture (see Images). Everything except the first six fields may be left out.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -76,8 +76,8 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 | `x`, `y` | required | Top left corner, from -100000 to 100000 |
 | `width`, `height` | required | Size, from 0.01 to 100000 |
 | `rotation` | `0` | Degrees clockwise about the centre, from -360 to 360 |
-| `fill` | `"#FFFFFF"` (`text` and `path`: `"none"`) | A colour, or `"none"` |
-| `stroke` | `"#596678"` (`text`: `"none"`) | Colour of the outline, or `"none"` |
+| `fill` | `"#FFFFFF"` (`text`, `path` and `image`: `"none"`) | A colour, or `"none"` |
+| `stroke` | `"#596678"` (`text` and `image`: `"none"`) | Colour of the outline, or `"none"` |
 | `strokeWidth` | `1.5` | From 0 to 1000 |
 | `dash` | `"solid"` | `"solid"`, `"dashed"` or `"dotted"` |
 | `radius` | `0` | Corner radius of a rectangle, from 0 to 10000 |
@@ -111,6 +111,16 @@ A shape of type `path` has these fields as well:
 ```
 {"id": "roof", "type": "path", "x": 40, "y": 40, "width": 80, "height": 60, "points": [[0, 1], [0.5, 0], [1, 1]], "closed": true}
 ```
+
+## Images
+
+A shape of type `image` also has an `image` field, which is required: a PNG, JPEG or GIF written out as a data URI of at most 16 MB. The picture is stretched over the frame, so keep `width` and `height` in its proportions. A fill shows through where the picture is transparent, the stroke is a border around it, and its text is drawn on top of it.
+
+```
+{"id": "logo", "type": "image", "x": 40, "y": 40, "width": 64, "height": 64, "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="}
+```
+
+The picture is in the file, so a drawing with pictures needs nothing else to open on another device. Each picture is on one long line.
 
 ## Connectors
 

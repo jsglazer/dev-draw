@@ -1,5 +1,7 @@
 import DevDrawCore
+import DevDrawRender
 import Foundation
+import UniformTypeIdentifiers
 
 #if os(macOS)
     import AppKit
@@ -78,7 +80,7 @@ enum ObjectAction: Hashable {
     }
 }
 
-/// The clipboard of the system. It holds plain text: either a small drawing or anything else.
+/// The clipboard of the system. DevDraw puts a small drawing on it as plain text, and takes text, pictures and picture files from it.
 @MainActor
 enum SystemClipboard {
     static var text: String? {
@@ -107,6 +109,43 @@ enum SystemClipboard {
             UIPasteboard.general.hasStrings
         #endif
     }
+
+    static var hasPicture: Bool {
+        #if os(macOS)
+            NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: pictureFiles)
+                || NSPasteboard.general.canReadItem(withDataConformingToTypes: [UTType.image.identifier])
+        #else
+            UIPasteboard.general.hasImages
+        #endif
+    }
+
+    /// The bytes of a copied picture file, or else of a copied picture. A file comes first: Finder also puts the file's icon on the clipboard.
+    static var pictureData: Data? {
+        #if os(macOS)
+            let pasteboard = NSPasteboard.general
+            if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: pictureFiles) as? [URL])?.first,
+               let data = try? Data(contentsOf: url, options: .mappedIfSafe)
+            {
+                return data
+            }
+            for type in [UTType.png, .jpeg, .gif, .tiff, .heic, .image] {
+                if let data = pasteboard.data(forType: NSPasteboard.PasteboardType(type.identifier)) { return data }
+            }
+            return nil
+        #else
+            let pasteboard = UIPasteboard.general
+            for type in [UTType.png, .jpeg, .gif, .heic] {
+                if let data = pasteboard.data(forPasteboardType: type.identifier) { return data }
+            }
+            return pasteboard.image?.pngData()
+        #endif
+    }
+
+    #if os(macOS)
+        private static let pictureFiles: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier],
+        ]
+    #endif
 }
 
 extension DocumentModel {
@@ -114,7 +153,7 @@ extension DocumentModel {
         switch action {
         case .copy, .cut, .duplicate, .delete, .layer, .copyFormat: !selection.isEmpty
         case .pasteFormat: !selection.isEmpty && preferences.copiedFormat != nil
-        case .paste: SystemClipboard.hasText
+        case .paste: SystemClipboard.hasText || SystemClipboard.hasPicture
         case .selectAll: !page.objects.isEmpty
         case .group: selection.count > 1
         case .ungroup: page.objects.contains { selection.contains($0.id) && $0.group != nil }
@@ -130,7 +169,7 @@ extension DocumentModel {
         case .cut:
             copySelection()
             perform(page.removing(selection))
-        case .paste: SystemClipboard.text.map(paste)
+        case .paste: pasteFromClipboard()
         case .duplicate: add(page.copies(of: selection), x: 20, y: 20)
         case .delete: perform(page.removing(selection))
         case .selectAll:
@@ -161,6 +200,25 @@ extension DocumentModel {
         SystemClipboard.text = Clipboard.text(for: page.copies(of: selection))
     }
 
+    /// Objects from DevDraw or draw.io come first, then a picture, then any other text. A file copied in Finder also has its name as text, so a
+    /// picture goes before plain text.
+    private func pasteFromClipboard() {
+        let text = SystemClipboard.hasText ? SystemClipboard.text : nil
+        if let text, Clipboard.objects(in: text) != nil || DrawioClipboard.read(text) != nil { return paste(text) }
+        if SystemClipboard.hasPicture, let data = SystemClipboard.pictureData, paste(picture: data) { return }
+        text.map(paste)
+    }
+
+    /// Adds a picture in the middle of what is on screen. False if the data is not a picture.
+    @discardableResult
+    func paste(picture data: Data) -> Bool {
+        guard let (image, width, height) = PictureImport.picture(from: data) else { return false }
+        var shape = DrawingShape(id: "image", kind: .image, x: 0, y: 0, width: width, height: height)
+        shape.image = image
+        addCentered([.shape(shape)])
+        return true
+    }
+
     /// Pastes objects, or makes a text box of any other text.
     func paste(_ text: String) {
         if let objects = Clipboard.objects(in: text) {
@@ -168,12 +226,32 @@ extension DocumentModel {
             let isHere = objects.contains { page.objects.contains($0) }
             return add(objects, x: isHere ? 20 : 0, y: isHere ? 20 : 0)
         }
+        if let drawio = DrawioClipboard.read(text) {
+            if drawio.objects.isEmpty { return beep() }
+            return addCentered(drawio.objects)
+        }
         let clean = LabelSource.normalized(text).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, clean.utf16.count <= LabelLimits.maxLabelLength else { return }
         var box = DrawingShape(id: "text", kind: .text, x: visibleCenter.x - 120, y: visibleCenter.y - 12, width: 240, height: 24)
         box.label.text = clean
         if let height = renderer.textHeight(of: box) { box.height = max(box.height, height.rounded(.up)) }
         add([.shape(box)], x: 0, y: 0)
+    }
+
+    /// Keeps the objects where they are to each other, with their middle in the middle of what is on screen.
+    private func addCentered(_ objects: [DrawingObject]) {
+        let corners: [DrawingPoint] = objects.flatMap { object -> [DrawingPoint] in
+            if case let .shape(shape) = object { shape.frame.corners } else { [] }
+        }
+        guard let first = corners.first else { return add(objects, x: 0, y: 0) }
+        let box = corners.reduce(CGRect(x: first.x, y: first.y, width: 0, height: 0)) { $0.union(CGRect(x: $1.x, y: $1.y, width: 0, height: 0)) }
+        add(objects, x: (visibleCenter.x - box.midX).rounded(), y: (visibleCenter.y - box.midY).rounded())
+    }
+
+    private func beep() {
+        #if os(macOS)
+            NSSound.beep()
+        #endif
     }
 
     private func add(_ objects: [DrawingObject], x: Double, y: Double) {

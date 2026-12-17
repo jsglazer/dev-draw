@@ -104,7 +104,8 @@
             "parallelogram",
             "cylinder",
             "path",
-            "text"
+            "text",
+            "image"
           ]
         },
         "x": {
@@ -151,6 +152,12 @@
           },
           "minItems": 2,
           "maxItems": 5000
+        },
+        "image": {
+          "description": "Only for an image, where it is required: a PNG, JPEG or GIF as a data URI, such as \"data:image/png;base64,iVBORw0…\", of at most 16 MB. It is stretched over the frame.",
+          "type": "string",
+          "pattern": "^data:image/(png|jpeg|jpg|gif)(;base64)?,",
+          "maxLength": 16777300
         },
         "closed": {
           "description": "Only for a path: joins the last corner to the first.",

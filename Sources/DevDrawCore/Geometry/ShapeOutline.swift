@@ -5,7 +5,7 @@ public extension DrawingShape {
     var outline: CGPath {
         let frame = CGRect(x: x, y: y, width: width, height: height)
         switch kind {
-        case .rectangle, .text:
+        case .rectangle, .text, .image:
             let corner = min(radius, min(width, height) / 2)
             return CGPath(roundedRect: frame, cornerWidth: corner, cornerHeight: corner, transform: nil)
         case .ellipse:

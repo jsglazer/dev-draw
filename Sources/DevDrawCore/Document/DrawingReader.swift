@@ -153,6 +153,10 @@ public enum DrawingReader {
             shape.isClosed = fields.flag("closed", default: false)
             shape.isSmooth = fields.flag("smooth", default: false)
         }
+        if kind == .image {
+            guard let image = fields.requiredImage() else { return nil }
+            shape.image = image
+        }
         shape.fill = fields.paint("fill", default: shape.fill)
         shape.stroke = stroke(shape.stroke, &fields)
         shape.radius = fields.number("radius", default: shape.radius, in: DrawingLimits.distance)
@@ -273,4 +277,17 @@ extension Page {
 extension Connector {
     /// The value of `type` for connectors. Shapes use the name of their kind.
     static let typeName = "connector"
+}
+
+private extension FieldReader {
+    mutating func requiredImage() -> ShapeImage? {
+        use("image")
+        if let image = self["image"]?.string.flatMap(ShapeImage.init(dataURI:)) { return image }
+        let megabytes = DrawingLimits.maxImageText / 1_048_576
+        fail(
+            "\"image\" is required for an image and must be a PNG, JPEG or GIF as a data URI, such as \"data:image/png;base64,iVBORw0…\", "
+                + "of at most \(megabytes) MB.",
+        )
+        return nil
+    }
 }

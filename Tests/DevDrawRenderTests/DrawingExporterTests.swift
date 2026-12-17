@@ -44,6 +44,52 @@ struct DrawingExporterTests {
         return try #require(CGPDFDocument(provider)?.page(at: 1))
     }
 
+    /// A picture that is red at the top and blue at the bottom, so that one upside down shows.
+    private func redOverBlue() throws -> String {
+        let context = try #require(PNGFile.context(width: 4, height: 4))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 4, height: 2))
+        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 2, width: 4, height: 2))
+        let picture = try #require(context.makeImage())
+        let data = try #require(PNGFile.data(picture, scale: 1))
+        return data.base64EncodedString()
+    }
+
+    @Test func picturesAreDrawnTheRightWayUpInEveryFormat() throws {
+        let base64 = try redOverBlue()
+        let page = try page(#"{"id": "i", "type": "image", "x": 0, "y": 0, "width": 100, "height": 100, "image": "data:image/png;base64,\#(base64)"}"#)
+        var options = ExportOptions(scale: 1)
+        options.margin = 0
+        let picture = try image(DrawingExporter.data(for: page, .none, as: .png, options))
+        #expect(picture.width == 100 && picture.height == 100)
+        let context = try #require(PNGFile.context(width: 100, height: 100))
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        let row = context.bytesPerRow
+        // The context's memory starts with the top row.
+        #expect(pixels[10 * row + 200] > 200 && pixels[10 * row + 202] < 50, "top is red")
+        #expect(pixels[90 * row + 200] < 50 && pixels[90 * row + 202] > 200, "bottom is blue")
+        let tag = #"<image x="0" y="0" width="100" height="100" preserveAspectRatio="none" href="data:image/png;base64,\#(base64)"/>"#
+        #expect(try svg(page, options).contains(tag))
+        #expect(try pdfPage(DrawingExporter.data(for: page, .none, as: .pdf, options)).getBoxRect(.mediaBox).width == 100)
+    }
+
+    @Test func picturesFromTheClipboardKeepTheirSize() throws {
+        let base64 = try redOverBlue()
+        let data = try #require(Data(base64Encoded: base64))
+        let imported = try #require(PictureImport.picture(from: data))
+        #expect(imported.image.format == .png && imported.width == 4 && imported.height == 4)
+        #expect(PictureImport.picture(from: Data("text".utf8)) == nil)
+        // A TIFF becomes a PNG.
+        let tiff = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(tiff, "public.tiff" as CFString, 1, nil))
+        let picture = try image(data)
+        CGImageDestinationAddImage(destination, picture, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        #expect(PictureImport.picture(from: tiff as Data)?.image.format == .png)
+    }
+
     @Test func aWholePageHasTheSizeOfItsPaper() throws {
         var options = ExportOptions(scale: 1)
         options.isWholePage = true

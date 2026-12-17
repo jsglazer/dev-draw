@@ -1,5 +1,7 @@
 import CoreGraphics
 import DevDrawCore
+import Foundation
+import ImageIO
 
 /// What a drawing is drawn on. `DrawingRenderer` decides what goes where; a surface only puts it there.
 ///
@@ -15,6 +17,8 @@ protocol DrawingSurface {
     func fill(_ path: CGPath, _ color: RGBA)
     func stroke(_ path: CGPath, _ color: RGBA, _ stroke: Stroke)
     func draw(_ label: LabelLayout, at origin: CGPoint)
+    /// Stretches a picture over a rectangle.
+    func draw(_ image: ShapeImage, in rect: CGRect)
 }
 
 extension Stroke {
@@ -71,4 +75,57 @@ struct ContextSurface: DrawingSurface {
     }
 
     func draw(_ label: LabelLayout, at origin: CGPoint) { label.draw(in: context, at: origin) }
+
+    func draw(_ image: ShapeImage, in rect: CGRect) {
+        guard let picture = PictureCache.shared.picture(of: image) else { return }
+        context.saveGState()
+        // Core Graphics draws pictures with the y axis up.
+        context.translateBy(x: rect.minX, y: rect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.interpolationQuality = .high
+        context.draw(picture, in: CGRect(origin: .zero, size: rect.size))
+        context.restoreGState()
+    }
+}
+
+/// Decoded pictures, so that each is decoded once and not every time the screen is drawn.
+@MainActor
+final class PictureCache {
+    static let shared = PictureCache()
+    private var pictures: [ShapeImage: CGImage] = [:]
+
+    func picture(of image: ShapeImage) -> CGImage? {
+        if let known = pictures[image] { return known }
+        guard let source = CGImageSourceCreateWithData(image.bytes as CFData, nil),
+              let picture = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        else { return nil }
+        // Pictures of drawings that are closed are not tracked, so the cache starts again when it gets big.
+        if pictures.count >= 200 { pictures = [:] }
+        pictures[image] = picture
+        return picture
+    }
+}
+
+/// Turns the bytes of a picture from the clipboard or a file into one that a drawing can hold.
+public enum PictureImport {
+    /// The longest side of a pasted picture, in points. Larger ones are shown smaller, and keep all their pixels.
+    public static let maxSide = 600.0
+
+    /// PNG, JPEG and GIF are kept as they are. Anything else that the system can read, such as TIFF or HEIC, becomes a PNG.
+    /// - Returns: the picture and its size in points, from its pixels and resolution.
+    public static func picture(from data: Data) -> (image: ShapeImage, width: Double, height: Double)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
+        let dpi = (properties[kCGImagePropertyDPIWidth] as? Double).flatMap { $0 > 0 ? $0 : nil } ?? 72
+        var width = Double(picture.width) * 72 / dpi, height = Double(picture.height) * 72 / dpi
+        let scale = min(1, maxSide / max(width, height))
+        (width, height) = ((width * scale).rounded(), (height * scale).rounded())
+        guard width >= 1, height >= 1 else { return nil }
+        let image: ShapeImage? = if let format = ShapeImage.format(of: data) {
+            ShapeImage(format: format, bytes: [UInt8](data))
+        } else {
+            PNGFile.data(picture, scale: 1).flatMap { ShapeImage(format: .png, bytes: [UInt8]($0)) }
+        }
+        return image.map { ($0, width, height) }
+    }
 }

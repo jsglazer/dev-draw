@@ -43,6 +43,7 @@ struct DrawingFormatTests {
             {"id": "b", "type": "text", "x": 1, "y": 2, "width": 3, "height": 4, "fill": "#FFFFFF", "stroke": "#596678", "align": "center", "verticalAlign": "middle", "padding": 10, "text": "one line"},
             {"id": "c", "type": "connector", "from": {"shape": "a", "at": [1, 0.3333], "note": true}, "to": {"point": [5, -6.75]}, "points": [[1, 2], [3.5, 4]], "route": "curved", "stroke": "#FF0000", "strokeWidth": 0, "dash": "dashed", "startArrow": "arrow", "endArrow": "none", "font": "JetBrains Mono", "fontSize": 9, "align": "left", "textColor": "#00000080", "group": "g", "future": 1, "text": "label"},
             {"id": "e", "type": "path", "x": 0, "y": 0, "width": 30, "height": 40, "points": [[0, 0], [0.3333, 1], [1, 0.5]], "closed": true, "smooth": true, "fill": "#FFFFFF"},
+            {"id": "g", "type": "image", "x": 5, "y": 6, "width": 2, "height": 2, "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "fill": "#FFFFFF"},
             {"id": "d", "type": "connector", "from": {"shape": "a"}, "to": {"shape": "b"}}
           ]
         },
@@ -220,7 +221,7 @@ struct FormatDocumentationTests {
     @Test func theSchemaAndTheGuideListEveryField() throws {
         let definitions = try #require(schema()["$defs"])
         let guide = try text("FORMAT.md")
-        for (definition, ids) in [("shape", ["a", "e"]), ("connector", ["c"])] {
+        for (definition, ids) in [("shape", ["a", "e", "g"]), ("connector", ["c"])] {
             guard case let .object(members) = definitions[definition]?["properties"] else { Issue.record("no \(definition)"); return }
             #expect(try Set(members.map(\.key)) == ids.reduce(into: []) { try $0.formUnion(fields(of: $1)) })
             for member in members { #expect(guide.contains("`\(member.key)`"), "\(member.key)") }

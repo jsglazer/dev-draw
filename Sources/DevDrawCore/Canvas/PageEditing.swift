@@ -307,7 +307,7 @@ private extension DrawingShape {
     func copy(id: String) -> DrawingShape {
         var copy = DrawingShape(id: id, kind: kind, x: x, y: y, width: width, height: height)
         (copy.rotation, copy.points, copy.isClosed, copy.isSmooth) = (rotation, points, isClosed, isSmooth)
-        (copy.fill, copy.stroke, copy.radius, copy.label) = (fill, stroke, radius, label)
+        (copy.fill, copy.stroke, copy.radius, copy.label, copy.image) = (fill, stroke, radius, label, image)
         (copy.verticalAlignment, copy.padding, copy.extra) = (verticalAlignment, padding, extra)
         return copy
     }
