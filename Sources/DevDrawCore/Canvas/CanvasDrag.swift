@@ -21,8 +21,10 @@ public struct CanvasDrag: Sendable {
         public var guides: [Guide] = []
         /// The rectangle that selects what is inside it.
         public var marquee: CGRect?
-        /// The shape that a connector's end would be attached to.
+        /// The shape that a connector's end would be attached to, or that a corner snapped to.
         public var target: String?
+        /// The place on the target where the end or corner would go. For an end attached to the whole shape, its middle.
+        public var anchor: DrawingPoint?
         /// The object that was drawn, so that its label can be opened.
         public var created: String?
         /// The corners of a polygon that is not finished.
@@ -36,6 +38,7 @@ public struct CanvasDrag: Sendable {
         case marquee
         case connectorEnd(Connector, isStart: Bool)
         case bend(Connector, index: Int)
+        case node(NodeDrag)
         case draw(Connector?)
         case freeform
         case corner
@@ -64,9 +67,9 @@ public struct CanvasDrag: Sendable {
         var selection = state.selection
         var wasSelected = false
         switch state.tool {
-        case .select:
+        case .select, .nodes:
             newID = ""
-            let handles = SelectionHandles(page, selection: selection, unit: state.unit)
+            let handles = SelectionHandles(page, selection: selection, unit: state.unit, editsNodes: state.tool == .nodes)
             if let handle = handles.handle(at: point, tolerance: state.reach * state.unit), let action = Self.action(
                 for: handle.kind,
                 handles,
@@ -91,6 +94,8 @@ public struct CanvasDrag: Sendable {
             let origin = Self.attachment(at: point, in: page, state, snaps: !modifiers.contains(.free))
             var connector = Connector(id: newID, from: origin.end, to: origin.end)
             connector.endArrow = state.tool == .arrow ? .arrow : .none
+            // New lines hop over the ones they cross. Files without the field keep plain crossings.
+            connector.jumps = .arc
             action = .draw(connector)
         case .freeform:
             newID = names.take(ShapeKind.path.rawValue)
@@ -111,7 +116,15 @@ public struct CanvasDrag: Sendable {
             default: return nil
             }
         }
-        guard case var .connector(connector) = page.objects.first(where: { selection.contains($0.id) }) else { return nil }
+        switch page.objects.first(where: { selection.contains($0.id) }) {
+        case let .shape(shape)?: return NodeDrag(shape, handle).map(Action.node)
+        case let .connector(connector)?: return action(for: handle, on: connector)
+        case nil: return nil
+        }
+    }
+
+    private static func action(for handle: SelectionHandles.Kind, on connector: Connector) -> Action? {
+        var connector = connector
         switch handle {
         case .connectorStart: return .connectorEnd(connector, isStart: true)
         case .connectorEnd: return .connectorEnd(connector, isStart: false)
@@ -180,12 +193,28 @@ public struct CanvasDrag: Sendable {
         case let .resize(x, y, frame): resize(x, y, frame, to: point, modifiers)
         case let .rotate(frame): rotate(frame, to: point, modifiers)
         case .marquee: marquee(to: point)
+        case .connectorEnd, .bend, .node: pointStep(to: point, modifiers, isFinal: isFinal)
+        case .draw, .freeform, .corner: drawingStep(to: point, modifiers, isFinal: isFinal)
+        }
+    }
+
+    /// Moving one point: an end or bend of a connector, or a corner of a shape.
+    private func pointStep(to point: DrawingPoint, _ modifiers: Modifiers, isFinal: Bool) -> Step {
+        switch action {
         case let .connectorEnd(connector, isStart): moveEnd(of: connector, isStart: isStart, to: point, modifiers)
         case let .bend(connector, index): moveBend(of: connector, index, to: point, modifiers, isFinal: isFinal)
+        case let .node(node): moveNode(node, to: point, modifiers, isFinal: isFinal)
+        default: Step(selection: selection)
+        }
+    }
+
+    private func drawingStep(to point: DrawingPoint, _ modifiers: Modifiers, isFinal: Bool) -> Step {
+        switch action {
         case .draw(nil): drawShape(to: point, modifiers)
         case let .draw(connector?): drawConnector(connector, to: point, modifiers)
         case .freeform: drawFreeform(to: point, isFinal: isFinal)
         case .corner: addCorner(at: point, modifiers)
+        default: Step(selection: selection)
         }
     }
 

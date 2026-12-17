@@ -14,6 +14,8 @@ final class CanvasPreferences {
     /// Shows the grid and snaps to it.
     var usesGrid: Bool { didSet { defaults?.set(usesGrid, forKey: "usesGrid") } }
     var snapsToShapes: Bool { didSet { defaults?.set(snapsToShapes, forKey: "snapsToShapes") } }
+    /// A new shape that starts on a corner of another one becomes part of it.
+    var mergesShapes: Bool { didSet { defaults?.set(mergesShapes, forKey: "mergesShapes") } }
     /// What positions and sizes are shown in. The grid follows it.
     var unit: MeasureUnit { didSet { defaults?.set(unit.rawValue, forKey: "unit") } }
     /// What a new drawing starts with. Nil for an infinite canvas.
@@ -27,6 +29,7 @@ final class CanvasPreferences {
         self.defaults = defaults
         usesGrid = defaults?.object(forKey: "usesGrid") as? Bool ?? true
         snapsToShapes = defaults?.object(forKey: "snapsToShapes") as? Bool ?? true
+        mergesShapes = defaults?.object(forKey: "mergesShapes") as? Bool ?? false
         unit = defaults?.string(forKey: "unit").flatMap(MeasureUnit.init) ?? .pixels
         let size = defaults?.array(forKey: "newPaper") as? [Double] ?? []
         newPaper = size.count == 2 && size.allSatisfy(Paper.sizes.contains) ? Paper(width: size[0], height: size[1]) : nil

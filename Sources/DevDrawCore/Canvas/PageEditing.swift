@@ -317,7 +317,7 @@ private extension Connector {
     func copy(id: String) -> Connector {
         var copy = Connector(id: id, from: from, to: to)
         (copy.points, copy.routing, copy.stroke) = (points, routing, stroke)
-        (copy.startArrow, copy.endArrow, copy.label, copy.extra) = (startArrow, endArrow, label, extra)
+        (copy.startArrow, copy.endArrow, copy.jumps, copy.label, copy.extra) = (startArrow, endArrow, jumps, label, extra)
         return copy
     }
 }

@@ -164,6 +164,18 @@ struct DrawingExporterTests {
         #endif
     }
 
+    @Test func aLineInFrontJumpsOverTheOneBehind() throws {
+        let behind = #"{"id": "v", "type": "connector", "from": {"point": [100, 0]}, "to": {"point": [100, 200]}, "endArrow": "none"}"#
+        let front = #"{"id": "h", "type": "connector", "from": {"point": [0, 100]}, "to": {"point": [200, 100]}, "endArrow": "none""#
+        func paths(_ jumps: String) throws -> [String] {
+            try svg(page(behind + ", " + front + jumps + "}")).components(separatedBy: "d=\"").dropFirst().map { $0.prefix { $0 != "\"" } }.map(String.init)
+        }
+        #expect(try paths("").allSatisfy { !$0.contains("C") })
+        #expect(try paths(#", "jumps": "arc""#).last?.contains("C") == true, "the front line hops in curves")
+        #expect(try paths(#", "jumps": "gap""#).last?.components(separatedBy: "M").count == 3, "and leaves a gap in two pieces")
+        #expect(try paths(#", "jumps": "arc""#).first?.contains("C") == false, "the line behind stays straight")
+    }
+
     @Test func theBackgroundCanBeLeftOut() throws {
         func cornerAlpha(_ options: ExportOptions) throws -> UInt8 {
             let picture = try image(DrawingExporter.data(for: page(), .none, as: .png, options))

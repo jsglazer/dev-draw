@@ -201,6 +201,7 @@ final class DocumentModel {
             drawing: session.drawing, pageID: page.id, selection: selection, tool: tool, snap: preferences.snapSettings(unit: unit), unit: unit, reach: reach,
         )
         state.corners = corners
+        state.merges = preferences.mergesShapes
         return state
     }
 

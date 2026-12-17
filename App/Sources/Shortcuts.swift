@@ -40,6 +40,7 @@ enum AppCommand: Hashable {
         Entry(command: .object(.distributeHorizontally), id: "distributeHorizontally", title: "Distribute Horizontally"),
         Entry(command: .object(.distributeVertically), id: "distributeVertically", title: "Distribute Vertically"),
         Entry(command: .tool(.select), id: "toolSelect", title: "Select"),
+        Entry(command: .tool(.nodes), id: "toolNodes", title: "Edit Nodes"),
         Entry(command: .tool(.shape(.rectangle)), id: "toolRectangle", title: "Rectangle"),
         Entry(command: .tool(.roundedRectangle), id: "toolRoundedRectangle", title: "Rounded Rectangle"),
         Entry(command: .tool(.shape(.ellipse)), id: "toolEllipse", title: "Ellipse"),

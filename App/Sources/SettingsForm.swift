@@ -17,6 +17,7 @@ struct SettingsForm: View {
                     UnitPicker(preferences: preferences)
                     Toggle("Grid", isOn: $preferences.usesGrid)
                     Toggle("Snap to shapes", isOn: $preferences.snapsToShapes)
+                    MergeToggle(preferences: preferences)
                 }
                 Section("New drawings") { PaperRows(paper: $preferences.newPaper, unit: preferences.unit) }
             }
@@ -64,6 +65,18 @@ private struct FontSection: View {
             do { try action() } catch { problem = error.localizedDescription }
         }
     #endif
+}
+
+/// Whether a shape drawn from a corner of another one becomes part of it.
+struct MergeToggle: View {
+    @Bindable var preferences: CanvasPreferences
+
+    var body: some View {
+        Toggle(isOn: $preferences.mergesShapes) {
+            Text("Merge shapes started at a corner")
+            Text("Only the outer edge of the two stays.")
+        }
+    }
 }
 
 struct UnitPicker: View {

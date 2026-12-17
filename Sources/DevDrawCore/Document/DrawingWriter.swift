@@ -87,6 +87,7 @@ public enum DrawingWriter {
         add(connector.stroke, unless: standard.stroke, to: &fields)
         fields.add("startArrow", connector.startArrow, unless: standard.startArrow)
         fields.add("endArrow", connector.endArrow, unless: standard.endArrow)
+        fields.add("jumps", connector.jumps, unless: standard.jumps)
         add(connector.label.style, unless: standard.label.style, to: &fields)
         if let group = connector.group { fields.add("group", .string(group)) }
         fields.add(extra: connector.extra.filter { connector.label.text.isEmpty || $0.key != "text" })

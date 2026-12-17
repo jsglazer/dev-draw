@@ -86,6 +86,16 @@ public enum ShapeKind: String, CaseIterable, Sendable { case rectangle, ellipse,
 public enum Dash: String, CaseIterable, Sendable { case solid, dashed, dotted }
 public enum Arrowhead: String, CaseIterable, Sendable { case none, arrow }
 
+/// What a connector does where it crosses one behind it.
+public enum LineJump: String, CaseIterable, Sendable {
+    /// Crosses it plainly.
+    case none
+    /// Hops over it in a small half circle.
+    case arc
+    /// Leaves a short gap.
+    case gap
+}
+
 /// How a connector gets from one point to the next.
 public enum Routing: String, CaseIterable, Sendable {
     case straight
@@ -228,6 +238,8 @@ public struct Connector: Equatable, Sendable, Identifiable {
     public var stroke = Stroke(color: DrawingDefaults.stroke, width: DrawingDefaults.strokeWidth)
     public var startArrow = Arrowhead.none
     public var endArrow = Arrowhead.arrow
+    /// Where it crosses connectors behind it.
+    public var jumps = LineJump.none
     public var label = ObjectLabel(style: LabelStyle(alignment: .center))
     public var group: String?
     var extra: [JSONMember] = []

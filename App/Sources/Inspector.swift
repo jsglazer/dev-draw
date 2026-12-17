@@ -103,6 +103,11 @@ struct Inspector: View {
             }
             Toggle("Arrow at start", isOn: arrow("start arrow", connector.startArrow, \.startArrow))
             Toggle("Arrow at end", isOn: arrow("end arrow", connector.endArrow, \.endArrow))
+            Picker("Jumps", selection: connectorValue("jumps", connector.jumps, \.jumps)) {
+                Text("None").tag(LineJump.none)
+                Text("Arc").tag(LineJump.arc)
+                Text("Gap").tag(LineJump.gap)
+            }
             if !connector.points.isEmpty { Button("Remove Bends") { change("bends") { object in
                 guard case var .connector(connector) = object else { return }
                 connector.points = []
@@ -175,6 +180,7 @@ struct Inspector: View {
         return Section("Canvas") {
             Toggle("Grid", isOn: $preferences.usesGrid)
             Toggle("Snap to shapes", isOn: $preferences.snapsToShapes)
+            MergeToggle(preferences: model.preferences)
             #if os(macOS)
                 Text("Hold ⌘ while dragging to place freely, and ⇧ to keep proportions or directions.").font(.callout).foregroundStyle(theme.color("muted"))
             #endif

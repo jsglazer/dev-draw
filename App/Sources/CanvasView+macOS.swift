@@ -138,7 +138,7 @@
         }
 
         override func resetCursorRects() {
-            if model.tool != .select { addCursorRect(visibleRect, cursor: .crosshair) }
+            if model.tool != .select, model.tool != .nodes { addCursorRect(visibleRect, cursor: .crosshair) }
         }
 
         // MARK: Keyboard and menu

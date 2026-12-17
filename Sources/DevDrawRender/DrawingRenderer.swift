@@ -55,21 +55,25 @@ public final class DrawingRenderer {
     func draw(_ page: Page, on surface: any DrawingSurface) { draw(page, editing: nil, showsWarnings: false, on: surface) }
 
     private func draw(_ page: Page, editing: EditedLabel?, showsWarnings: Bool, on surface: any DrawingSurface) {
+        // Lines that can be jumped over: the connectors behind each one that have a line to show.
+        var behind: [Curve] = []
         for object in page.objects {
             let editing = editing?.objectID == object.id ? editing : nil
             surface.separately {
                 switch object {
                 case let .shape(shape): draw(shape, editing: editing, showsWarnings: showsWarnings, on: surface)
-                case let .connector(connector): if let route = page.route(of: connector) { draw(
-                        connector,
-                        along: route,
-                        editing: editing,
-                        showsWarnings: showsWarnings,
-                        on: surface,
-                    ) }
+                case let .connector(connector):
+                    guard let route = page.route(of: connector) else { return }
+                    let jumps = connector.jumps == .none ? [] : Self.crossings(of: connector, along: route, over: behind)
+                    draw(connector, along: (route, jumps), editing: editing, showsWarnings: showsWarnings, on: surface)
+                    if connector.stroke.color != nil, connector.stroke.width > 0 { behind.append(route) }
                 }
             }
         }
+    }
+
+    private static func crossings(of connector: Connector, along route: Curve, over others: [Curve]) -> [DrawingPoint] {
+        route.crossings(over: others, margin: Curve.jumpRadius(strokeWidth: connector.stroke.width))
     }
 
     private func drawGrid(_ grid: Grid, on sheet: CGRect, in context: CGContext) {
@@ -140,7 +144,11 @@ public final class DrawingRenderer {
 
     // MARK: Connectors
 
-    private func draw(_ connector: Connector, along route: Curve, editing: EditedLabel?, showsWarnings: Bool, on surface: any DrawingSurface) {
+    /// - Parameter line: the route, and the crossings that the connector jumps over.
+    private func draw(
+        _ connector: Connector, along line: (route: Curve, jumps: [DrawingPoint]), editing: EditedLabel?, showsWarnings: Bool, on surface: any DrawingSurface,
+    ) {
+        let (route, jumps) = line
         let layout = editing == nil ? layout(for: connector.label, width: Self.connectorLabelWidth) : nil
         if let color = connector.stroke.color, connector.stroke.width > 0 {
             let (line, heads) = Self.line(of: connector, along: route)
@@ -149,7 +157,8 @@ public final class DrawingRenderer {
                 if let box = (editing?.geometry ?? layout?.geometry).flatMap({ Self.labelBox($0, on: route) }) {
                     surface.leaveOut(box, of: line.bounds.union(box).insetBy(dx: -1 - connector.stroke.width, dy: -1 - connector.stroke.width))
                 }
-                surface.stroke(line.path, color, connector.stroke)
+                let radius = Curve.jumpRadius(strokeWidth: connector.stroke.width)
+                surface.stroke(line.path(jumping: jumps, radius: radius, style: connector.jumps), color, connector.stroke)
             }
             for head in heads { surface.fill(head, color) }
         }
@@ -226,7 +235,8 @@ public final class DrawingRenderer {
             case let .connector(connector):
                 guard let route = page.route(of: connector) else { continue }
                 let (line, heads) = Self.line(of: connector, along: route)
-                let reach = connector.stroke.width / 2
+                // A jump rises above the line.
+                let reach = connector.stroke.width / 2 + (connector.jumps == .none ? 0 : Curve.jumpRadius(strokeWidth: connector.stroke.width))
                 box = heads.reduce(box.union(line.bounds.insetBy(dx: -reach, dy: -reach))) { $0.union($1.boundingBoxOfPath) }
                 if let geometry = layout(for: connector.label, width: Self.connectorLabelWidth)?.geometry, let label = Self.labelBox(geometry, on: route) {
                     box = box.union(label)

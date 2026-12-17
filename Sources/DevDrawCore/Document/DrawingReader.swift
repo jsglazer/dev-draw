@@ -180,6 +180,7 @@ public enum DrawingReader {
         connector.stroke = stroke(connector.stroke, &fields)
         connector.startArrow = fields.choice("startArrow", default: connector.startArrow)
         connector.endArrow = fields.choice("endArrow", default: connector.endArrow)
+        connector.jumps = fields.choice("jumps", default: connector.jumps)
         connector.label = label(connector.label, &fields)
         connector.group = fields.group()
         connector.extra = fields.extra

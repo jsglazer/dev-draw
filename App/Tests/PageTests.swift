@@ -74,6 +74,26 @@ struct PageTests {
         #expect(model.page.objects.count == 3 && model.corners.isEmpty)
     }
 
+    @Test func nodesAndMergingWorkThroughTheModel() throws {
+        let model = try model()
+        func drag(_ from: CGPoint, _ to: CGPoint) {
+            model.press(at: from, unit: 1, reach: 6)
+            model.move(to: to)
+            model.release(at: to)
+        }
+        model.select(["a"])
+        model.tool = .nodes
+        drag(CGPoint(x: 300, y: 180), CGPoint(x: 340, y: 220))
+        #expect(model.shape("a")?.kind == .path && model.selection == ["a"] && model.tool == .nodes, "the tool stays for the next node")
+        model.undo()
+        #expect(model.shape("a")?.kind == .rectangle)
+        #expect(!preferences.mergesShapes, "off until switched on")
+        preferences.mergesShapes = true
+        model.tool = .shape(.rectangle)
+        drag(CGPoint(x: 300, y: 100), CGPoint(x: 360, y: 180))
+        #expect(model.page.objects.count == 2 && model.shape("a")?.kind == .path && model.selection == ["a"])
+    }
+
     @Test func theShortcutsFileIsFollowed() throws {
         let folder = try TemporaryFolder()
         let shortcuts = Shortcuts(url: folder.url.appending(path: "sub/shortcuts.json"))

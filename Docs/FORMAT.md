@@ -136,6 +136,7 @@ A connector is a line from one end to the other, with `type` `"connector"`. Use 
 | `stroke`, `strokeWidth`, `dash` | as for shapes | The line |
 | `startArrow` | `"none"` | `"none"` or `"arrow"` |
 | `endArrow` | `"arrow"` | `"none"` or `"arrow"` |
+| `jumps` | `"none"` | Where the line crosses a connector behind it: `"none"` crosses plainly, `"arc"` hops over it in a small half circle, and `"gap"` leaves a short gap. Only straight pieces jump, and not within a few points of either line's ends. The app gives new lines `"arc"` |
 | `font`, `fontSize`, `align`, `textColor`, `text` | as for shapes | A label in the middle of the line. It wraps at 160 points |
 | `group` | none | As for shapes |
 
@@ -143,7 +144,7 @@ An end is one of these:
 
 | End | Meaning |
 |---|---|
-| `{"shape": "model"}` | Attached to the side of the shape that is nearest to the other end, or to the nearest point of a path |
+| `{"shape": "model"}` | Attached to the whole shape. The end goes to the middle of the side that a straight line from the middle of the shape towards the other end, or towards the first or last bend point, passes through, and changes side when the shapes move. On a path it goes where that line crosses the outline |
 | `{"shape": "model", "at": [1, 0.5]}` | Attached to a fixed place on the shape: `[0, 0]` is the top left of its frame and `[1, 1]` the bottom right |
 | `{"point": [400, 120]}` | Not attached |
 

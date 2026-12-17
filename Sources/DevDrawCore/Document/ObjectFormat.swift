@@ -22,6 +22,7 @@ public struct ObjectFormat: Equatable, Sendable {
             connector.routing = from.routing
             connector.startArrow = from.startArrow
             connector.endArrow = from.endArrow
+            connector.jumps = from.jumps
             object = .connector(connector)
         default:
             // A connector without a line would be invisible.

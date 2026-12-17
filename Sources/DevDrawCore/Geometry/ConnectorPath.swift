@@ -4,11 +4,11 @@ import Foundation
 public extension Page {
     /// The line of a connector, from its start to its end. Nil if an end has nothing to hold on to.
     func route(of connector: Connector) -> Curve? {
-        let starts = candidates(for: connector.from)
-        let ends = candidates(for: connector.to)
-        // Each end faces what comes next along the line: a bend point, or else the other end.
-        guard let start = Self.closest(starts, to: connector.points.first.map { [$0] } ?? ends.map(\.point)),
-              let end = Self.closest(ends, to: connector.points.last.map { [$0] } ?? starts.map(\.point)) else { return nil }
+        // An end that is attached to a whole shape faces what comes next along the line: a bend point, or else the other end.
+        guard let towardEnd = connector.points.first ?? reference(of: connector.to),
+              let towardStart = connector.points.last ?? reference(of: connector.from),
+              let start = connection(for: connector.from, toward: towardEnd),
+              let end = connection(for: connector.to, toward: towardStart) else { return nil }
         let points = [start.point] + connector.points + [end.point]
         return switch connector.routing {
         case .straight: Curve(lines: points)
@@ -22,19 +22,21 @@ public extension Page {
         return nil
     }
 
-    /// The places where a connector's end may go: one, or the middle of each side.
-    private func candidates(for end: ConnectorEnd) -> [ConnectionPoint] {
+    /// What the other end aims at: its point, or the middle of its shape.
+    private func reference(of end: ConnectorEnd) -> DrawingPoint? {
         switch end.place {
-        case let .free(point): [ConnectionPoint(point: point, outward: nil)]
-        case let .fixed(id, at): shape(id).map { [$0.connectionPoint(at: at)] } ?? []
-        case let .nearestSide(id): shape(id).map { shape in shape.sides.map(shape.connectionPoint) } ?? []
+        case let .free(point): point
+        case let .fixed(id, at): shape(id).map { $0.frame.point(atX: at.x, y: at.y) }
+        case let .nearestSide(id): shape(id)?.center
         }
     }
 
-    /// The first of the places with the smallest distance to any of the targets.
-    private static func closest(_ places: [ConnectionPoint], to targets: [DrawingPoint]) -> ConnectionPoint? {
-        func distance(_ place: ConnectionPoint) -> Double { targets.map { $0.distance(to: place.point) }.min() ?? 0 }
-        return places.min { distance($0) < distance($1) }
+    private func connection(for end: ConnectorEnd, toward target: DrawingPoint) -> ConnectionPoint? {
+        switch end.place {
+        case let .free(point): ConnectionPoint(point: point, outward: nil)
+        case let .fixed(id, at): shape(id)?.connectionPoint(at: at)
+        case let .nearestSide(id): shape(id)?.connectionPoint(toward: target)
+        }
     }
 }
 
@@ -70,6 +72,55 @@ extension DrawingShape {
         }
         return sides + corners.map { DrawingPoint(x: $0.0, y: $0.1) }
     }
+
+    /// Where a line from the middle of the shape towards a point leaves it: the middle of the side it goes through.
+    ///
+    /// A path has no sides of its own, so there the line ends where it crosses the outline.
+    func connectionPoint(toward target: DrawingPoint) -> ConnectionPoint {
+        let center = center
+        if kind == .path { return pathConnection(toward: target) }
+        let local = target.turned(by: -rotation, about: center) - center
+        // Compared with the frame's own proportions, so that the diagonals of the frame divide the four sides.
+        let isLevel = abs(local.x) * height >= abs(local.y) * width
+        let sides = sides
+        let side = isLevel ? (local.x < 0 ? sides[0] : sides[1]) : (local.y < 0 ? sides[2] : sides[3])
+        return connectionPoint(at: side)
+    }
+
+    private func pathConnection(toward target: DrawingPoint) -> ConnectionPoint {
+        let center = center, ray = target - center
+        var best: (point: DrawingPoint, outward: DrawingPoint, along: Double)?
+        if ray.length > 1e-9 {
+            for line in placedOutline.polylines() {
+                let points = line.isClosed ? line.points + line.points.prefix(1) : line.points
+                for (from, to) in zip(points, points.dropFirst()) {
+                    guard let along = Self.crossing(from: center, direction: ray, with: from, to), along > 0 else { continue }
+                    // The last crossing towards the target, so that the line does not cut through the shape.
+                    guard along > best?.along ?? -.infinity, var normal = DrawingPoint(x: to.y - from.y, y: from.x - to.x).normalized else { continue }
+                    if normal.dot(ray) < 0 { normal = DrawingPoint(x: -normal.x, y: -normal.y) }
+                    best = (center + ray * along, normal, along)
+                }
+            }
+        }
+        if let best { return ConnectionPoint(point: best.point, outward: best.outward) }
+        // An open line that the ray misses: its corner nearest the target.
+        let nearest = nodePositions.min { $0.distance(to: target) < $1.distance(to: target) } ?? center
+        return ConnectionPoint(point: nearest, outward: nil)
+    }
+
+    /// How far along a ray, in lengths of its direction, it crosses a straight piece. Nil if it does not.
+    private static func crossing(from origin: DrawingPoint, direction: DrawingPoint, with start: DrawingPoint, _ end: DrawingPoint) -> Double? {
+        let side = end - start
+        let denominator = direction.x * side.y - direction.y * side.x
+        guard abs(denominator) > 1e-12 else { return nil }
+        let offset = start - origin
+        let along = (offset.x * side.y - offset.y * side.x) / denominator
+        let part = (offset.x * direction.y - offset.y * direction.x) / denominator
+        return (-1e-9 ... 1 + 1e-9).contains(part) ? along : nil
+    }
+
+    /// The marked places on the page, after rotation.
+    public var anchorPositions: [DrawingPoint] { anchors.map { frame.point(atX: $0.x, y: $0.y) } }
 
     func connectionPoint(at place: DrawingPoint) -> ConnectionPoint {
         let depths = [(place.x, -1.0, 0.0), (1 - place.x, 1, 0), (place.y, 0, -1), (1 - place.y, 0, 1)]

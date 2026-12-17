@@ -12,6 +12,10 @@ public struct SelectionHandles: Equatable, Sendable {
         case bend(Int)
         /// Halfway along a stretch of a connector. Dragging it makes a new bend.
         case newBend(Int)
+        /// A corner of a shape, for the node tool.
+        case node(Int)
+        /// Halfway between two corners of a shape. Dragging it makes a new corner after the first of them.
+        case newNode(Int)
     }
 
     public struct Handle: Equatable, Sendable {
@@ -22,10 +26,33 @@ public struct SelectionHandles: Equatable, Sendable {
     /// The four corners, or nothing for a single connector, which shows itself.
     public let frame: RotatedRect?
     public let handles: [Handle]
+    /// The line through the corners of a shape whose nodes are shown, closed or not.
+    public private(set) var nodeLine: (points: [DrawingPoint], isClosed: Bool)?
 
-    /// - Parameter unit: the size of one point of the screen on the page, so that handles keep their size at any zoom.
-    public init(_ page: Page, selection: Set<String>, unit: Double) {
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.frame == rhs.frame && lhs.handles == rhs.handles && lhs.nodeLine?.points == rhs.nodeLine?.points
+            && lhs.nodeLine?.isClosed == rhs.nodeLine?.isClosed
+    }
+
+    /// - Parameters:
+    ///   - unit: the size of one point of the screen on the page, so that handles keep their size at any zoom.
+    ///   - editsNodes: shows the corners of a single shape, for the node tool, instead of its frame.
+    public init(_ page: Page, selection: Set<String>, unit: Double, editsNodes: Bool = false) {
         let selected = page.objects.filter { selection.contains($0.id) }
+        if editsNodes, selected.count == 1, case let .shape(shape) = selected[0] {
+            frame = nil
+            let nodes = shape.nodePositions, isClosed = shape.nodesAreClosed
+            guard nodes.count > 1 else { handles = []; return }
+            nodeLine = (nodes, isClosed)
+            let legs = isClosed ? nodes.count : nodes.count - 1
+            // Halfway handles only where there is room for them beside the corners.
+            let middles = (0 ..< legs).compactMap { leg -> Handle? in
+                let from = nodes[leg], to = nodes[(leg + 1) % nodes.count]
+                return from.distance(to: to) > 24 * unit ? Handle(kind: .newNode(leg), position: (from + to) * 0.5) : nil
+            }
+            handles = middles + nodes.enumerated().map { Handle(kind: .node($0.offset), position: $0.element) }
+            return
+        }
         if selected.count == 1, case let .connector(connector) = selected[0] {
             frame = nil
             guard let route = page.route(of: connector) else { handles = []; return }

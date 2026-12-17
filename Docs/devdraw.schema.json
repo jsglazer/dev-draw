@@ -393,6 +393,14 @@
           ],
           "default": "arrow"
         },
+        "jumps": {
+          "enum": [
+            "none",
+            "arc",
+            "gap"
+          ],
+          "default": "none"
+        },
         "font": {
           "description": "The name of a font family. The examples come with DevDraw and look the same everywhere; any other has to be on the device.",
           "type": "string",

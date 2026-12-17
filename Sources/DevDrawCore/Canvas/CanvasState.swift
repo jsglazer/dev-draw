@@ -9,6 +9,8 @@ public enum CanvasTool: Hashable, Sendable {
     case freeform
     /// A shape with straight sides, one click for each corner.
     case polygon
+    /// Moves the corners of a shape, and the bends of a connector.
+    case nodes
 }
 
 /// Everything about the canvas that decides what a click or drag does.
@@ -24,6 +26,8 @@ public struct CanvasState: Sendable {
     public var reach: Double
     /// The corners of the polygon that is being drawn.
     public var corners: [DrawingPoint] = []
+    /// Whether a new shape that starts on a corner of another one becomes part of it.
+    public var merges = false
 
     public init(drawing: Drawing, pageID: String, selection: Set<String>, tool: CanvasTool, snap: SnapSettings, unit: Double, reach: Double) {
         self.drawing = drawing

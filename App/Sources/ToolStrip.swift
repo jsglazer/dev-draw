@@ -16,6 +16,7 @@ struct ToolStrip: View {
         ScrollView(.horizontal) {
             HStack(spacing: 2) {
                 tool(.select, "Select", "cursorarrow")
+                tool(.nodes, "Edit Nodes", "point.topleft.down.to.point.bottomright.curvepath")
                 #if os(iOS)
                     button("Select Several", isOn: model.selectsSeveral, action: toggleSelectsSeveral) { Image(systemName: "checklist") }
                 #endif

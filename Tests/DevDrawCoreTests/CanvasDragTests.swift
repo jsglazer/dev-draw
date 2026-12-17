@@ -193,7 +193,8 @@ struct CanvasDragTests {
 
     @Test func connectorsStayAttached() throws {
         var desk = try Desk(Self.linked)
-        #expect(try desk.ends("c") == [DrawingPoint(x: 100, y: 25), DrawingPoint(x: 300, y: 225)])
+        // The straight line from a's right side to the middle of b goes in through b's top.
+        #expect(try desk.ends("c") == [DrawingPoint(x: 100, y: 25), DrawingPoint(x: 350, y: 200)])
         try desk.drag((50, 25), (60, 45)) // move
         #expect(try desk.ends("c")[0] == DrawingPoint(x: 110, y: 45))
         try desk.drag((110, 70), (160, 120)) // resize by the bottom right corner
@@ -207,11 +208,14 @@ struct CanvasDragTests {
     @Test func endsAttachToPlacesAndShapes() throws {
         var desk = try Desk(Self.linked)
         desk.selection = ["c"]
-        #expect(try desk.drag((300, 225), (350, 196)).target == "b")
-        #expect(try desk.connector("c").to.place == .fixed(on: "b", at: DrawingPoint(x: 0.5, y: 0)))
-        try desk.drag((350, 200), (330, 225))
+        let step = try desk.drag((350, 200), (304, 222))
+        #expect(step.target == "b" && step.anchor == DrawingPoint(x: 300, y: 225))
+        #expect(try desk.connector("c").to.place == .fixed(on: "b", at: DrawingPoint(x: 0, y: 0.5)))
+        try desk.drag((300, 225), (330, 225))
         #expect(try desk.connector("c").to.place == .nearestSide(of: "b"))
-        try desk.drag((300, 225), (200, 300))
+        try desk.drag((350, 200), (352, 227))
+        #expect(try desk.connector("c").to.place == .nearestSide(of: "b"), "the middle holds on to the whole shape")
+        try desk.drag((350, 200), (200, 300))
         #expect(try desk.connector("c").to.place == .free(DrawingPoint(x: 200, y: 300)))
         try desk.drag((200, 300), (350, 225), modifiers: .free)
         #expect(try desk.connector("c").to.place == .free(DrawingPoint(x: 350, y: 225)))
@@ -238,7 +242,7 @@ struct CanvasDragTests {
             #expect(try copy.connector("c").points[0].x == expected)
         }
         desk.selection = ["c"]
-        try desk.drag((250, 162.5), (250, 162.5))
+        try desk.drag((275, 150), (275, 150))
         #expect(desk.selection == ["c"])
     }
 
