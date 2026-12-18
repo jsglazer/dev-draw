@@ -10,9 +10,13 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 
 - Rectangle, rounded rectangle, ellipse, diamond, triangle, parallelogram, cylinder, text, line, arrow, polygon and freehand path.
 - Polygon: click for each corner, then click the first one to close it. Click the last corner again, or press Return, to leave it open. Delete takes back a corner and Esc drops the polygon. Like every shape it has a line, a fill and text.
+- A polygon's corners snap onto the corners and outlines of other shapes, so it can be drawn against them. An open line that starts or ends on the loose end of another open line joins it, and ending on that line's other end closes it.
+- Edit Nodes (the tool after Select) moves the corners of polygons, rectangles, diamonds, triangles, parallelograms and ellipses. A shape that is not a polygon becomes one with the same look. Drag a midpoint handle to add a corner, and drop a corner on its neighbour to remove it.
+- Merge shapes started at a corner, next to Grid and Snap to shapes and off at first: a shape or closed polygon drawn from another shape's corner merges into that shape. Only the outer edge is kept, and the shape keeps its looks and connections.
 - Select one or several objects, move, resize, rotate, group, align, distribute, and change which is in front.
 - Objects snap to the grid and to the edges and centres of others, and guides show what they line up with.
-- Connectors stay attached when a shape moves, at a fixed point or at whichever side is nearest. They run straight, at right angles or curved, and can have bends and a label.
+- Connectors stay attached when a shape moves, at a fixed point or to the whole shape. An end dropped on a shape's centre attaches to the whole shape and uses the side that the straight line toward the other end passes through, so it changes side as shapes move. While you drag an end, a shape shows its connection points and a centre target. Connectors run straight, at right angles or curved, and can have bends and a label.
+- Line jumps: in the inspector, Line → Jumps is None, Arc or Gap. A line hops over the lines behind it, on screen and in every export. New lines use Arc.
 - The inspector sets fill, line and text colours, each with its own transparency, and line width, dash, arrowheads, corner radius, font and alignment.
 - Fonts: Inter, STIX Two Text, JetBrains Mono and Latin Modern (the font of LaTeX) are in the app and look the same on every device. Labels can also use system fonts such as Courier New, and any font you have installed on the Mac or added on iPad and iPhone in the settings. A device without the font shows Inter and says so; the drawing keeps the name.
 - Copy Format (⌥⌘C) and Paste Format (⌥⌘V) give the looks of one object to others, also in another drawing.
