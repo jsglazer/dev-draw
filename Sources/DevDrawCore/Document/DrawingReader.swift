@@ -103,6 +103,7 @@ public enum DrawingReader {
         let paper = fields.optional("paper", default: nil, expecting: "a width and a height from 10 to 14400, such as [612, 792]") { value -> Paper?? in
             FieldReader.point(value, in: Paper.sizes).map { .some(Paper(width: $0.x, height: $0.y)) }
         }
+        let layers = fields.optional("layers", default: [], expecting: DrawingLayer.expectation, DrawingLayer.list)
         fields.use("objects")
         var objects: [DrawingObject] = []
         switch fields["objects"] {
@@ -111,7 +112,7 @@ public enum DrawingReader {
         default: fields.fail("\"objects\" must be a list.")
         }
         guard let id else { return nil }
-        return Page(id: id, name: name, paper: paper, objects: objects, extra: fields.extra)
+        return Page(id: id, name: name, paper: paper, layers: layers, objects: objects, extra: fields.extra)
     }
 
     private static func object(_ value: JSONValue, _ parent: inout FieldReader) -> DrawingObject? {
@@ -164,6 +165,7 @@ public enum DrawingReader {
         shape.verticalAlignment = fields.choice("verticalAlign", default: shape.verticalAlignment)
         shape.padding = fields.number("padding", default: shape.padding, in: DrawingLimits.distance)
         shape.group = fields.group()
+        shape.layer = fields.layer()
         shape.extra = fields.extra
         return shape
     }
@@ -183,6 +185,7 @@ public enum DrawingReader {
         connector.jumps = fields.choice("jumps", default: connector.jumps)
         connector.label = label(connector.label, &fields)
         connector.group = fields.group()
+        connector.layer = fields.layer()
         connector.extra = fields.extra
         return connector
     }
@@ -254,6 +257,7 @@ public enum DrawingReader {
             issues.append(DrawingIssue(.unreadable, objectID: id, "The ID is used \(count) times. Give every page and object its own ID."))
         }
         for page in drawing.pages {
+            issues += page.layerIssues
             let shapes = page.shapeIDs
             for case let .connector(connector) in page.objects {
                 for target in connector.targets where !shapes.contains(target) {
@@ -270,8 +274,41 @@ public enum DrawingReader {
 }
 
 extension Page {
+    /// Objects on layers that are not there.
+    fileprivate var layerIssues: [DrawingIssue] {
+        let layers = Set(allLayers.map(\.id))
+        return objects.compactMap { object in
+            guard let layer = object.layer, !layers.contains(layer) else { return nil }
+            return DrawingIssue(
+                .error, objectID: object.id, "The page has no layer \"\(layer)\", so the object is on the lowest one. Add it to the page's \"layers\".",
+            )
+        }
+    }
+
     var shapeIDs: Set<String> {
         Set(objects.compactMap { if case let .shape(shape) = $0 { shape.id } else { nil } })
+    }
+}
+
+private extension DrawingLayer {
+    static let expectation = "a list of layers such as {\"id\": \"notes\", \"name\": \"Notes\"}, each with an ID of its own, a name, and "
+        + "true or false for \"hidden\", \"locked\" and \"print\""
+
+    /// Nil if any of them cannot be used. Then the whole list stays in the file as it is.
+    static func list(_ value: JSONValue) -> [DrawingLayer]? {
+        guard let items = value.array else { return nil }
+        let layers = items.compactMap { item -> DrawingLayer? in
+            guard case let .object(members) = item, let id = item["id"]?.string, !id.isEmpty else { return nil }
+            var fields = FieldReader(members, ownerID: nil)
+            fields.use("id")
+            var layer = DrawingLayer(id: id, name: fields.optional("name", default: id, expecting: "text") { $0.string })
+            layer.isHidden = fields.flag("hidden", default: false)
+            layer.isLocked = fields.flag("locked", default: false)
+            layer.isPrinted = fields.flag("print", default: true)
+            layer.extra = fields.extra
+            return fields.issues.isEmpty ? layer : nil
+        }
+        return layers.count == items.count && Set(layers.map(\.id)).count == layers.count ? layers : nil
     }
 }
 

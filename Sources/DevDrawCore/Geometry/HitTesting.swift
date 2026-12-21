@@ -38,7 +38,7 @@ public extension Page {
         objects.filter { ids.contains($0.id) }.reduce(.null) { $0.union(bounds(of: $1)) }
     }
 
-    /// The object at a point.
+    /// The object at a point. Those on hidden and locked layers are passed over.
     ///
     /// The inside of a shape without a fill counts only if nothing else is there, so a frame drawn around other shapes does not get in their way.
     /// - Parameters:
@@ -46,7 +46,7 @@ public extension Page {
     ///   - labelSize: the space the label of a connector takes, for which only the text layout knows the answer.
     func object(at point: DrawingPoint, tolerance: Double, labelSize: (Connector) -> CGSize? = { _ in nil }) -> DrawingObject? {
         var fallback: DrawingObject?
-        for object in objects.reversed() {
+        for object in editable.reversed() {
             switch object {
             case let .shape(shape):
                 switch shape.hit(point, tolerance: tolerance) {

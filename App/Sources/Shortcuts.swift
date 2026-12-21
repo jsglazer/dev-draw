@@ -9,8 +9,12 @@ enum AppCommand: Hashable {
     case object(ObjectAction)
     case tool(CanvasTool)
     case zoomIn, zoomOut, actualSize
-    case showInspector, showData, reloadData
-    case export
+    case showInspector, showData, reloadData, linkData
+    case showLayers, floatLayers
+    case export, print
+    case toggleGrid, look
+    /// Goes through the shapes, the polygon and the freehand line.
+    case nextShape
 
     struct Entry {
         let command: AppCommand
@@ -22,6 +26,7 @@ enum AppCommand: Hashable {
 
     static let all: [Entry] = [
         Entry(command: .export, id: "export", title: "Export…", standard: KeyShortcut("e", [.command, .shift])),
+        Entry(command: .print, id: "print", title: "Print…", standard: KeyShortcut("p")),
         Entry(command: .object(.duplicate), id: "duplicate", title: ObjectAction.duplicate.title, standard: KeyShortcut("d")),
         Entry(command: .object(.copyFormat), id: "copyFormat", title: ObjectAction.copyFormat.title, standard: KeyShortcut("c", [.command, .option])),
         Entry(command: .object(.pasteFormat), id: "pasteFormat", title: ObjectAction.pasteFormat.title, standard: KeyShortcut("v", [.command, .option])),
@@ -53,15 +58,40 @@ enum AppCommand: Hashable {
         Entry(command: .tool(.arrow), id: "toolArrow", title: "Arrow"),
         Entry(command: .tool(.polygon), id: "toolPolygon", title: "Polygon"),
         Entry(command: .tool(.freeform), id: "toolFreehand", title: "Draw Freehand"),
+        Entry(command: .nextShape, id: "nextShape", title: "Next Shape"),
+        Entry(command: .look, id: "newObjectLook", title: "Look of New Objects…"),
+        Entry(command: .toggleGrid, id: "grid", title: "Grid"),
         Entry(command: .actualSize, id: "actualSize", title: "Actual Size", standard: KeyShortcut("0")),
         Entry(command: .zoomIn, id: "zoomIn", title: "Zoom In", standard: KeyShortcut("=")),
         Entry(command: .zoomOut, id: "zoomOut", title: "Zoom Out", standard: KeyShortcut("-")),
         Entry(command: .showInspector, id: "inspector", title: "Inspector", standard: KeyShortcut("i", [.command, .option])),
         Entry(command: .showData, id: "linkedData", title: "Linked Data", standard: KeyShortcut("l", [.command, .option])),
+        Entry(command: .showLayers, id: "layers", title: "Layers"),
+        Entry(command: .floatLayers, id: "layersWindow", title: "Layers in a Separate Window"),
+        Entry(command: .linkData, id: "linkData", title: "Link Data File…"),
         Entry(command: .reloadData, id: "reloadData", title: "Reload Data", standard: KeyShortcut("r")),
     ]
 
     var entry: Entry? { Self.all.first { $0.command == self } }
+
+    /// Single keys, which count while nothing is selected. With a shape selected, they write into it.
+    static let plainKeys: [(key: String, command: AppCommand)] = [
+        ("s", .tool(.select)), ("n", .tool(.nodes)), ("g", .toggleGrid), ("l", .tool(.line)), ("d", .nextShape), ("c", .look), ("f", .linkData),
+        ("r", .reloadData), ("e", .export), ("p", .print),
+    ]
+
+    /// What `nextShape` goes through.
+    static let shapeTools: [CanvasTool] = [
+        .shape(.rectangle), .roundedRectangle, .shape(.ellipse), .shape(.diamond), .shape(.triangle), .shape(.parallelogram), .shape(.cylinder), .polygon,
+        .freeform,
+    ]
+
+    /// The name with the keys that do the same, for a tooltip.
+    @MainActor var help: String {
+        let title = entry?.title.replacing("…", with: "") ?? ""
+        let keys = [Shortcuts.shared[self]?.symbols, Self.plainKeys.first { $0.command == self }?.key.uppercased()].compactMap(\.self)
+        return keys.isEmpty ? title : "\(title) (\(keys.joined(separator: " or ")))"
+    }
 }
 
 /// The shortcuts in use, read from a file that the user can change.
@@ -123,26 +153,68 @@ extension DocumentModel {
         switch command {
         case let .object(action): canPerform(action)
         case .reloadData: !data.links.isEmpty && !data.isReading
-        case .export: !page.objects.isEmpty
+        case .export, .print: !page.objects.isEmpty
         default: true
         }
     }
 
     func perform(_ command: AppCommand) {
         guard canPerform(command) else { return }
+        if let title = command.entry?.title { note(title.replacing("…", with: "")) }
         switch command {
         case let .object(action): perform(action)
         case let .tool(tool):
             self.tool = tool
             selectsSeveral = false
+        case .toggleGrid:
+            preferences.usesGrid.toggle()
+            note(preferences.usesGrid ? "Show Grid" : "Hide Grid")
+        case .nextShape:
+            let tools = AppCommand.shapeTools
+            let next = tools.firstIndex(of: tool).map { tools[($0 + 1) % tools.count] } ?? tools[0]
+            perform(.tool(next))
+        case .reloadData: reloadData()
+        case .linkData: linkData()
+        default: changeView(command)
+        }
+    }
+
+    private func showDialog(_ command: AppCommand) {
+        switch command {
+        case .export: showsExport = true
+        case .print: showsPrint = true
+        case .look: showsLook = true
+        default: break
+        }
+    }
+
+    /// Commands that change only what is on screen.
+    private func changeView(_ command: AppCommand) {
+        switch command {
         case .zoomIn: zoom = ZoomRange.step(zoom, by: 1.25)
         case .zoomOut: zoom = ZoomRange.step(zoom, by: 0.8)
         case .actualSize: zoom = 1
         case .showInspector: showsInspector.toggle()
         case .showData: showData()
-        case .reloadData: reloadData()
-        case .export: showsExport = true
+        case .showLayers: toggleLayersPanel()
+        case .floatLayers: toggleLayersWindow()
+        default: showDialog(command)
         }
+    }
+
+    /// A single key that was pressed while nothing is selected. False if it means nothing.
+    func performPlainKey(_ key: String) -> Bool {
+        guard selection.isEmpty, editingID == nil, let command = AppCommand.plainKeys.first(where: { $0.key == key })?.command, canPerform(command) else {
+            return false
+        }
+        perform(command)
+        return true
+    }
+
+    private func linkData() {
+        showData()
+        // Links are relative to the drawing's folder. The panel says so too.
+        if host?.drawingURL == nil { note("Save the drawing first, then link a data file") } else { wantsDataFile = true }
     }
 
     private func reloadData() {

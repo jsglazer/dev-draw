@@ -16,7 +16,9 @@ public struct Page: Equatable, Sendable {
     public internal(set) var name: String?
     /// Nil for an infinite canvas.
     public internal(set) var paper: Paper?
-    /// From back to front.
+    /// From back to front. Empty if the page has a single layer that nobody has changed: see `allLayers`.
+    public internal(set) var layers: [DrawingLayer] = []
+    /// From back to front within each layer. `stacked` has the order over all layers.
     public internal(set) var objects: [DrawingObject]
     var extra: [JSONMember] = []
 }
@@ -61,6 +63,17 @@ public enum DrawingObject: Equatable, Sendable, Identifiable {
             }
         }
         set { change({ $0.group = newValue }, { $0.group = newValue }) }
+    }
+
+    /// The ID of the layer it is on. Nil for the lowest.
+    public var layer: String? {
+        get {
+            switch self {
+            case let .shape(shape): shape.layer
+            case let .connector(connector): connector.layer
+            }
+        }
+        set { change({ $0.layer = newValue }, { $0.layer = newValue }) }
     }
 
     private mutating func change(_ changeShape: (inout DrawingShape) -> Void, _ changeConnector: (inout Connector) -> Void) {
@@ -142,6 +155,7 @@ public struct DrawingShape: Equatable, Sendable, Identifiable {
     /// Space between the frame and the text.
     public var padding: Double
     public var group: String?
+    public var layer: String?
     var extra: [JSONMember] = []
 
     /// A shape with the default look of its kind.
@@ -242,6 +256,7 @@ public struct Connector: Equatable, Sendable, Identifiable {
     public var jumps = LineJump.none
     public var label = ObjectLabel(style: LabelStyle(alignment: .center))
     public var group: String?
+    public var layer: String?
     var extra: [JSONMember] = []
 
     public init(id: String, from: ConnectorEnd, to: ConnectorEnd) {

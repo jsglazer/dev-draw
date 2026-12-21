@@ -14,6 +14,10 @@ protocol DocumentHost: AnyObject {
     func sessionDidChange()
     /// Saves to the drawing's own file now, even where autosave is paused.
     func saveNow()
+    /// The list of layers goes to a window of its own, or leaves it.
+    func layersPlaceDidChange()
+    /// Opens the print dialog of the system.
+    func printPDF(_ data: Data, _ scale: PrintScale)
 }
 
 enum InspectorTab: Hashable { case style, data }
@@ -46,6 +50,16 @@ final class DocumentModel {
     /// Lets taps add to the selection, for a screen without a Shift key.
     var selectsSeveral = false
     var showsExport = false
+    var showsPrint = false
+    /// The dialog for the looks of new objects.
+    var showsLook = false
+    /// Asks the data panel to open its file picker.
+    var wantsDataFile = false
+    var layersPlace = LayersPlace.hidden { didSet { if layersPlace != oldValue { host?.layersPlaceDidChange() } } }
+    var activeLayerID: String?
+    var pickedLayers: Set<String> = []
+    /// What the status bar shows.
+    private(set) var lastCommand = ""
     /// The panel beside the page, and which of its two halves is shown.
     var showsInspector = false
     var inspectorTab = InspectorTab.style
@@ -72,6 +86,8 @@ final class DocumentModel {
     let data: LinkedData
     /// The middle of the part of the page that is on screen, where pasted text goes.
     @ObservationIgnored var visibleCenter = CGPoint(x: 590, y: 410)
+    /// The part of the page that is on screen, or nil if it is not shown.
+    @ObservationIgnored var visibleRect: () -> CGRect? = { nil }
 
     init(
         session: DrawingSession, preferences: CanvasPreferences = .shared, access: DataAccess = .shared, now: @escaping () -> Date = Date.init,
@@ -108,6 +124,7 @@ final class DocumentModel {
         guard !commands.isEmpty else { return }
         var key: String?
         if let name {
+            note("Change \(name)")
             let time = now(), last = lastChange
             let continues = last?.name == name && time.timeIntervalSince(last?.time ?? .distantPast) < 1
             let number = (last?.number ?? 0) + (continues ? 0 : 1)
@@ -119,6 +136,9 @@ final class DocumentModel {
         sessionChanged()
     }
 
+    /// Shows a command in the status bar.
+    func note(_ command: String) { if command != lastCommand { lastCommand = command } }
+
     /// Call after every change of the session.
     private func sessionChanged() {
         // A drag works on the page as it was. If that has changed, its result would overwrite the change.
@@ -128,7 +148,8 @@ final class DocumentModel {
             variables = session.drawing.variables
             renderer.variables = variables
         }
-        let existing = selection.intersection(page.objects.map(\.id))
+        // Nothing on a hidden or locked layer stays selected.
+        let existing = selection.intersection(page.editable.map(\.id))
         if existing != selection { selection = existing }
         host?.sessionDidChange()
     }
@@ -142,17 +163,20 @@ final class DocumentModel {
         if !corners.isEmpty {
             corners.removeLast()
             cancelDrag()
+            note("Undo")
             return
         }
         endEditing()
         session.undo()
         sessionChanged()
+        note("Undo")
     }
 
     func redo() {
         endEditing()
         session.redo()
         sessionChanged()
+        note("Redo")
     }
 
     // MARK: Labels
@@ -181,6 +205,7 @@ final class DocumentModel {
         // The label editor has already applied the length limit, which is all that could be refused here.
         try? session.perform([.update(object)], mergeKey: "label \(labelEdits)")
         sessionChanged()
+        note("Edit Text")
     }
 
     // MARK: Pointer
@@ -193,6 +218,7 @@ final class DocumentModel {
     func press(at point: CGPoint, unit: Double, reach: Double, modifiers: CanvasDrag.Modifiers = []) -> CanvasDrag {
         let drag = CanvasDrag(state(unit: unit, reach: reach), at: DrawingPoint(point), modifiers: modifiers, labelSize: renderer.labelSize)
         self.drag = drag
+        if drag.isBlocked { _ = explainBlockedLayer() }
         return drag
     }
 
@@ -202,6 +228,9 @@ final class DocumentModel {
         )
         state.corners = corners
         state.merges = preferences.mergesShapes
+        // A page with one plain layer needs no names.
+        state.layer = page.layers.isEmpty ? nil : activeLayer.id
+        state.look = preferences.look
         return state
     }
 
@@ -224,6 +253,7 @@ final class DocumentModel {
         cancelDrag()
         guard let step = CanvasDrag.finishing(state) else { return }
         perform(step.commands)
+        note("Draw Polygon")
         select(step.selection)
         tool = .select
     }
@@ -243,10 +273,12 @@ final class DocumentModel {
     @discardableResult
     func release(at point: CGPoint, modifiers: CanvasDrag.Modifiers = []) -> DrawingObject.ID? {
         guard let step = drag?.end(at: DrawingPoint(point), modifiers: modifiers) else { return nil }
+        let name = tool == .select || tool == .nodes ? drag?.name : AppCommand.tool(tool).entry.map { "Draw \($0.title)" }
         cancelDrag()
         corners = step.corners
         perform(step.commands)
-        select(step.selection.intersection(page.objects.map(\.id)))
+        if !step.commands.isEmpty, let name { note(name) }
+        select(step.selection.intersection(page.editable.map(\.id)))
         guard let created = step.created, session.drawing.object(created) != nil else { return nil }
         // The next press selects again, as in other drawing apps.
         tool = .select
@@ -310,7 +342,9 @@ final class DocumentModel {
     private func keepingEditorIfUnchanged<Result>(_ change: (inout DrawingSession) -> Result) -> Result {
         let before = editingID.flatMap(session.drawing.object)
         let result = change(&session)
-        if let editingID, session.drawing.object(editingID) != before { endEditing() }
+        if let editingID, session.drawing.object(editingID) != before || !page.editable.contains(where: { $0.id == editingID }) {
+            endEditing()
+        }
         return result
     }
 

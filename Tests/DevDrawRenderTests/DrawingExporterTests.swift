@@ -75,6 +75,43 @@ struct DrawingExporterTests {
         #expect(try pdfPage(DrawingExporter.data(for: page, .none, as: .pdf, options)).getBoxRect(.mediaBox).width == 100)
     }
 
+    @Test func theAreaAndTheLayersDecideWhatIsExported() throws {
+        let layers = #""layers": [{"id": "one", "name": "1", "hidden": true}, {"id": "two", "name": "2", "print": false}], "#
+        let boxes = [("a", 0, "one"), ("b", 200, "one"), ("c", 400, "two")].map { id, x, layer in
+            #"{"id": "\#(id)", "type": "rectangle", "x": \#(x), "y": 0, "width": 100, "height": 100, "stroke": "none", "layer": "\#(layer)"}"#
+        }
+        let objects = boxes.joined(separator: ", ")
+        let text = #"{"format": "devdraw", "version": 1, "pages": [{"id": "p", \#(layers)"objects": [\#(objects)]}]}"#
+        let page = try #require(DrawingReader.read(Array(text.utf8)).drawing).pages[0]
+        func size(_ area: ExportArea) throws -> [Int] {
+            var options = ExportOptions(scale: 1, margin: 0)
+            options.area = area
+            let picture = try image(DrawingExporter.data(for: page, .none, as: .png, options))
+            return [picture.width, picture.height]
+        }
+        #expect(try size(.extents) == [300, 100], "a hidden layer is printed, and one that is not set to print is left out")
+        #expect(try size(.selection(["b"])) == [100, 100])
+        #expect(try size(.selection(["b", "c"])) == [300, 100], "what is picked by hand is exported from any layer")
+        #expect(try size(.rectangle(CGRect(x: -50, y: -50, width: 500, height: 400))) == [500, 400])
+        #expect(throws: ExportError.emptySelection) { try size(.selection([])) }
+        #expect(throws: ExportError.noPaper) { try size(.page) }
+    }
+
+    @Test func aJPEGHasAWhiteBackground() throws {
+        let page = try page(##"{"id": "a", "type": "ellipse", "x": 0, "y": 0, "width": 100, "height": 50, "fill": "#FF0000", "stroke": "none"}"##)
+        let data = try DrawingExporter.data(for: page, .none, as: .jpeg, ExportOptions(isTransparent: true, scale: 2, margin: 0))
+        #expect(ShapeImage.format(of: data) == .jpeg)
+        let picture = try image(data)
+        #expect(picture.width == 200 && picture.height == 100)
+        let context = try #require(PNGFile.context(width: 200, height: 100))
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: 200, height: 100))
+        let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        #expect(pixels[0] > 240 && pixels[1] > 240 && pixels[2] > 240, "the corner is white")
+        let middle = 50 * context.bytesPerRow + 400
+        #expect(pixels[middle] > 240 && pixels[middle + 1] < 20)
+        #expect(ExportFormat(fileExtension: "JPG") == .jpeg && ExportFormat(fileExtension: "jpeg") == .jpeg && ExportFormat(fileExtension: "gif") == nil)
+    }
+
     @Test func picturesFromTheClipboardKeepTheirSize() throws {
         let base64 = try redOverBlue()
         let data = try #require(Data(base64Encoded: base64))
@@ -92,7 +129,7 @@ struct DrawingExporterTests {
 
     @Test func aWholePageHasTheSizeOfItsPaper() throws {
         var options = ExportOptions(scale: 1)
-        options.isWholePage = true
+        options.area = .page
         #expect(throws: ExportError.noPaper) { try DrawingExporter.data(for: page(), .none, as: .png, options) }
         let text = "{\"format\": \"devdraw\", \"version\": 1, \"pages\": [{\"id\": \"p\", \"paper\": [792, 612], \"objects\": [\(Self.objects)]}]}"
         let page = try #require(DrawingReader.read(Array(text.utf8)).drawing).pages[0]
@@ -100,7 +137,7 @@ struct DrawingExporterTests {
         #expect(picture.width == 792 && picture.height == 612)
         #expect(try pdfPage(DrawingExporter.data(for: page, .none, as: .pdf, options)).getBoxRect(.mediaBox) == CGRect(x: 0, y: 0, width: 792, height: 612))
         #expect(try svg(page, options).contains("viewBox=\"0 0 792 612\""))
-        options.isWholePage = false
+        options.area = .extents
         #expect(try image(DrawingExporter.data(for: page, .none, as: .png, options)).width < 600)
     }
 
@@ -131,7 +168,7 @@ struct DrawingExporterTests {
     /// All formats show the same part of the page with everything in the same place as on screen.
     @Test func everyFormatMatchesTheCanvas() throws {
         let page = try page()
-        let area = try #require(DrawingRenderer().bounds(of: page)).insetBy(dx: -10, dy: -10).integral
+        let area = try #require(DrawingRenderer().bounds(of: page.objects, on: page)).insetBy(dx: -10, dy: -10).integral
         let width = Int(area.width) * 2, height = Int(area.height) * 2
         let canvas = try Bitmap(width: width, height: height, scale: 2) { context in
             context.translateBy(x: -area.minX, y: -area.minY)
@@ -202,10 +239,10 @@ struct DrawingExporterTests {
         {"id": "c", "type": "connector", "from": {"point": [0, 100]}, "to": {"point": [0, 200]}, "strokeWidth": 5}
         """#
         let page = try page(objects)
-        let box = try #require(DrawingRenderer().bounds(of: page))
+        let box = try #require(DrawingRenderer().bounds(of: page.objects, on: page))
         let drawn = try Bitmap(width: 800, height: 500) { context in
             context.translateBy(x: 400, y: 150)
-            DrawingRenderer().draw(page, on: ContextSurface(context: context))
+            DrawingRenderer().draw(page.objects, of: page, on: ContextSurface(context: context))
         }
         let ink = try #require(drawn.inkBounds).offsetBy(dx: -400, dy: -150)
         #expect(box.insetBy(dx: -1.5, dy: -1.5).contains(ink), "\(box) \(ink)")
@@ -218,7 +255,7 @@ struct DrawingExporterTests {
         let pictures = try [0.0, 1.5].map { shift in
             try Bitmap(width: 1200, height: 800, scale: 2) { context in
                 context.translateBy(x: shift, y: 0)
-                DrawingRenderer().draw(page, on: ContextSurface(context: context))
+                DrawingRenderer().draw(page.objects, of: page, on: ContextSurface(context: context))
             }
         }
         #expect(pictures[0].contradictions(with: pictures[1]) > 100)
@@ -241,7 +278,7 @@ struct DrawingExporterTests {
         {"id": "c", "type": "connector", "from": {"point": [0, 50]}, "to": {"point": [300, 50]}, "stroke": "#0000FF", "strokeWidth": 4, "text": ". ."}
         """##
         let page = try page(line)
-        let drawn = try Bitmap(width: 300, height: 100) { DrawingRenderer().draw(page, on: ContextSurface(context: $0)) }
+        let drawn = try Bitmap(width: 300, height: 100) { DrawingRenderer().draw(page.objects, of: page, on: ContextSurface(context: $0)) }
         #expect(drawn.ink(in: CGRect(x: 60, y: 46, width: 40, height: 8)) > 100)
         #expect(drawn.ink(in: CGRect(x: 149, y: 46, width: 3, height: 4)) == 0)
     }

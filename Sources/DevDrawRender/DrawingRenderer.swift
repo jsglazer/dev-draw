@@ -47,17 +47,19 @@ public final class DrawingRenderer {
         surface.fill(CGPath(rect: sheet, transform: nil), Self.paper)
         if let grid { drawGrid(grid, on: sheet, in: context) }
         usedLayouts = []
-        draw(page, editing: editing, showsWarnings: true, on: surface)
+        draw(page.visible, of: page, editing: editing, showsWarnings: true, on: surface)
         layouts = layouts.filter { usedLayouts.contains($0.key) }
     }
 
-    /// Draws only what belongs to the drawing.
-    func draw(_ page: Page, on surface: any DrawingSurface) { draw(page, editing: nil, showsWarnings: false, on: surface) }
+    /// Draws some objects of a page, given from back to front, and nothing that does not belong to the drawing.
+    func draw(_ objects: [DrawingObject], of page: Page, on surface: any DrawingSurface) {
+        draw(objects, of: page, editing: nil, showsWarnings: false, on: surface)
+    }
 
-    private func draw(_ page: Page, editing: EditedLabel?, showsWarnings: Bool, on surface: any DrawingSurface) {
+    private func draw(_ objects: [DrawingObject], of page: Page, editing: EditedLabel?, showsWarnings: Bool, on surface: any DrawingSurface) {
         // Lines that can be jumped over: the connectors behind each one that have a line to show.
         var behind: [Curve] = []
-        for object in page.objects {
+        for object in objects {
             let editing = editing?.objectID == object.id ? editing : nil
             surface.separately {
                 switch object {
@@ -215,10 +217,10 @@ public final class DrawingRenderer {
 
     // MARK: Bounds
 
-    /// The space that the drawing takes, with its lines, arrowheads and text, even where text sticks out of its shape. Nil for an empty page.
-    func bounds(of page: Page) -> CGRect? {
+    /// The space that objects of a page take, with their lines, arrowheads and text, even where text sticks out of its shape. Nil if there are none.
+    func bounds(of objects: [DrawingObject], on page: Page) -> CGRect? {
         var box = CGRect.null
-        for object in page.objects {
+        for object in objects {
             switch object {
             case let .shape(shape):
                 let reach = shape.stroke.color == nil ? 0 : shape.stroke.width / 2

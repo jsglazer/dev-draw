@@ -99,6 +99,11 @@ struct FieldReader {
         optional("group", default: nil, expecting: "a name in quotes") { value -> String?? in value.string.flatMap { $0.isEmpty ? nil : .some($0) } }
     }
 
+    /// The ID of a layer, or nil if the object names none.
+    mutating func layer() -> String? {
+        optional("layer", default: nil, expecting: "the ID of a layer in quotes") { value -> String?? in value.string.flatMap { $0.isEmpty ? nil : .some($0) } }
+    }
+
     /// A colour, or nil for "none".
     mutating func paint(_ key: String, default fallback: RGBA?) -> RGBA? {
         optional(key, default: fallback, expecting: "a colour such as \"#3366CC\" or \"#3366CC80\", or \"none\"") { value -> RGBA?? in

@@ -11,7 +11,7 @@ struct ExportSheet: View {
     let model: DocumentModel
     @AppStorage("exportFormat") private var format = ExportFormat.png
     @AppStorage("exportIsTransparent") private var isTransparent = false
-    @AppStorage("exportIsWholePage") private var isWholePage = false
+    @AppStorage("exportArea") private var area = AreaChoice.extents
     @AppStorage("exportScale") private var scale = 2
     @State private var problem: String?
     #if os(iOS)
@@ -29,7 +29,7 @@ struct ExportSheet: View {
                 }
                 .padding([.horizontal, .bottom], 20)
             }
-            .frame(width: 400)
+            .frame(width: 440)
         #else
             NavigationStack {
                 form
@@ -48,9 +48,9 @@ struct ExportSheet: View {
     private var form: some View {
         Form {
             Picker("Format", selection: $format) { ForEach(ExportFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) } }.pickerStyle(.segmented)
-            if format == .png { Picker("Size", selection: $scale) { ForEach([1, 2, 3, 4], id: \.self) { Text("\($0)×").tag($0) } } }
-            Toggle("Transparent background", isOn: $isTransparent)
-            if model.page.paper != nil { Toggle("Whole page", isOn: $isWholePage) }
+            AreaRows(model: model, choice: $area)
+            if format.isPicture { Picker("Size", selection: $scale) { ForEach([1, 2, 3, 4], id: \.self) { Text("\($0)×").tag($0) } } }
+            if format != .jpeg { Toggle("Transparent background", isOn: $isTransparent) }
             if let problem { Text(problem).foregroundStyle(theme.color("error")) }
         }
         .formStyle(.grouped)
@@ -59,9 +59,9 @@ struct ExportSheet: View {
     private func export() {
         do {
             var options = ExportOptions(isTransparent: isTransparent, scale: Double(scale))
-            options.isWholePage = isWholePage && model.page.paper != nil
+            options.area = area.area(in: model)
             let data = try DrawingExporter.data(for: model.page, model.variables, as: format, options)
-            let name = (model.host?.drawingName ?? "Drawing") + "." + format.rawValue
+            let name = (model.host?.drawingName ?? "Drawing") + "." + format.fileExtension
             problem = nil
             #if os(macOS)
                 save(data, name)
@@ -94,6 +94,7 @@ private extension ExportFormat {
     var type: UTType {
         switch self {
         case .png: .png
+        case .jpeg: .jpeg
         case .pdf: .pdf
         case .svg: .svg
         }

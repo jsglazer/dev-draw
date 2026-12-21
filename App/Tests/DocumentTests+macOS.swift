@@ -81,6 +81,33 @@
             window.endSheet(sheet)
         }
 
+        @Test func layersOpenInAWindowThatClosesWithTheDrawing() async throws {
+            let window = try #require(document.windowControllers.first?.window)
+            window.orderFront(nil)
+            model.addLayer()
+            model.perform(.showLayers)
+            try await Task.sleep(for: .milliseconds(400))
+            if let view = window.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: picture)
+                Attachment.record(Array(picture.representation(using: .png, properties: [:]) ?? Data()), named: "layers.png")
+            }
+            model.perform(.floatLayers)
+            let panel = try #require(document.layersWindow?.panel)
+            #expect(panel.isVisible && panel.frame.height > 150)
+            panel.close()
+            #expect(model.layersPlace == .hidden && document.layersWindow == nil)
+            model.perform(.floatLayers)
+            let second = try #require(document.layersWindow?.panel)
+            finish()
+            #expect(!second.isVisible && document.layersWindow == nil)
+        }
+
+        @Test func aPrintoutFitsAPrintJob() throws {
+            defer { finish() }
+            let operation = try #require(document.printOperation(for: model.printout(.extents), .fit))
+            #expect(operation.jobTitle == "drawing" && operation.pageRange.length == 1)
+        }
+
         @Test func editsAreAutosavedInTheFixedFormat() async {
             defer { finish() }
             model.setText("mine", height: 0, of: "a")

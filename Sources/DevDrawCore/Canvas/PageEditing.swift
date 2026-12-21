@@ -22,8 +22,9 @@ public extension Page {
 
     // MARK: Selecting
 
-    /// The objects together with the rest of their groups.
+    /// The objects together with the rest of their groups, as far as they can be selected.
     func expanded(_ ids: Set<String>) -> Set<String> {
+        let objects = editable
         let groups = Set(objects.filter { ids.contains($0.id) }.compactMap(\.group))
         return Set(objects.filter { ids.contains($0.id) || $0.group.map(groups.contains) == true }.map(\.id))
     }
@@ -124,19 +125,26 @@ public extension Page {
     enum Layer: CaseIterable, Sendable { case front, forward, backward, back }
 
     func moving(_ ids: Set<String>, to layer: Layer) -> [EditCommand] {
-        var order = objects.map(\.id)
+        let stacked = stacked
+        var order = stacked.map(\.id)
+        let layers = stacked.map { self.layer(of: $0).id }
+        // Objects next to each other on different layers never trade places.
+        func canSwap(_ index: Int, _ other: Int) -> Bool { layers[index] == layers[other] && ids.contains(order[index]) && !ids.contains(order[other]) }
         let moved = order.filter(ids.contains), others = order.filter { !ids.contains($0) }
         switch layer {
         case .front: order = others + moved
         case .back: order = moved + others
         case .forward:
-            for index in order.indices.dropLast().reversed() where ids.contains(order[index]) && !ids.contains(order[index + 1]) {
+            for index in order.indices.dropLast().reversed() where canSwap(index, index + 1) {
                 order.swapAt(index, index + 1)
             }
         case .backward:
-            for index in order.indices.dropFirst() where ids.contains(order[index]) && !ids.contains(order[index - 1]) { order.swapAt(index, index - 1) }
+            for index in order.indices.dropFirst() where canSwap(index, index - 1) { order.swapAt(index, index - 1) }
         }
-        return order == objects.map(\.id) ? [] : [.reorder(page: id, ids: order)]
+        // To the front or back of all is to the front or back of its own layer.
+        let places = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
+        let inLayers = self.stacked(stacked.sorted { places[$0.id] ?? 0 < places[$1.id] ?? 0 }).map(\.id)
+        return inLayers == stacked.map(\.id) ? [] : ordering(inLayers)
     }
 
     func grouping(_ ids: Set<String>) -> [EditCommand] {
@@ -248,9 +256,10 @@ struct FreshNames {
 public extension Drawing {
     internal var names: FreshNames { FreshNames(pages.map(\.id) + pages.flatMap { $0.objects.map(\.id) }) }
 
-    /// Adds objects to the front of a page under IDs and group names of their own, for pasting and duplicating.
+    /// Adds objects to the front of their layer under IDs and group names of their own, for pasting and duplicating.
+    /// - Parameter layer: where they go. Nil leaves each on its own layer.
     /// - Returns: the commands and the new IDs.
-    func adding(_ objects: [DrawingObject], to page: Page, x: Double, y: Double) -> (commands: [EditCommand], ids: Set<String>) {
+    func adding(_ objects: [DrawingObject], to page: Page, layer: String? = nil, x: Double, y: Double) -> (commands: [EditCommand], ids: Set<String>) {
         var names = names, groupNames = FreshNames(page.objects.compactMap(\.group))
         var ids: [String: String] = [:], groups: [String: String] = [:]
         for object in objects {
@@ -283,6 +292,7 @@ public extension Drawing {
                 copy = .connector(new)
             }
             copy.group = object.group.flatMap { groups[$0] }
+            copy.layer = layer ?? object.layer
             return copy
         }
         // Shapes first, because a connector needs the shapes it is attached to. Then everything goes back into its own order.
@@ -325,7 +335,13 @@ private extension Connector {
 /// Objects on the clipboard, as the contents of a small drawing file. So they can also be pasted into a text, or come from one.
 public enum Clipboard {
     public static func text(for objects: [DrawingObject]) -> String {
-        String(decoding: DrawingWriter.write(Drawing(pages: [Page(id: "clipboard", objects: objects)])), as: UTF8.self)
+        // Layers belong to the page, which does not come along.
+        let objects = objects.map { object in
+            var object = object
+            object.layer = nil
+            return object
+        }
+        return String(decoding: DrawingWriter.write(Drawing(pages: [Page(id: "clipboard", objects: objects)])), as: UTF8.self)
     }
 
     /// Nil if the text is not a drawing.

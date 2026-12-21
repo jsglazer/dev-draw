@@ -63,7 +63,24 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 | `id` | yes | An ID that is used nowhere else in the file |
 | `name` | no | The page's name |
 | `paper` | no | `[width, height]` of the paper, from 10 to 14400. Letter is `[612, 792]`, Legal `[612, 1008]` and Ledger `[792, 1224]`; swap the two for landscape. Without it, the page is an infinite canvas |
-| `objects` | no | Shapes and connectors, from back to front |
+| `layers` | no | The page's layers, see below. Without it, the page has a single layer |
+| `objects` | no | Shapes and connectors, from back to front within each layer |
+
+## Layers
+
+`layers` lists the layers of a page from back to front. An object names its layer in `layer`, and everything on a layer is in front of everything on the layers before it, wherever the object is in the list. An object without `layer` is on the first one.
+
+```
+"layers": [{"id": "base", "name": "Base", "locked": true}, {"id": "notes", "name": "Notes", "print": false}],
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `id` | required | An ID that no other layer of the page has |
+| `name` | the ID | The name shown in the app |
+| `hidden` | `false` | `true` hides the layer on the canvas |
+| `locked` | `false` | `true` keeps its objects from being selected or changed on the canvas |
+| `print` | `true` | `false` leaves the layer out of prints, exports and `devdraw render`. This is independent of `hidden`: a hidden layer is printed unless this is `false` |
 
 ## Shapes
 
@@ -88,6 +105,7 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 | `verticalAlign` | `"middle"` (`text`: `"top"`) | `"top"`, `"middle"` or `"bottom"` |
 | `padding` | `10` (`text`: `0`) | Space between the frame and the text, from 0 to 10000 |
 | `group` | none | The name of a group. Objects of a page with the same name are selected and moved together |
+| `layer` | the lowest | The ID of a layer of the page. See Layers |
 | `text` | none | See Text |
 
 A colour is `"#RRGGBB"`, or `"#RRGGBBAA"` to make it partly transparent: `"#3366CC80"` is half transparent. Fill, stroke and text each have their own.
@@ -138,7 +156,7 @@ A connector is a line from one end to the other, with `type` `"connector"`. Use 
 | `endArrow` | `"arrow"` | `"none"` or `"arrow"` |
 | `jumps` | `"none"` | Where the line crosses a connector behind it: `"none"` crosses plainly, `"arc"` hops over it in a small half circle, and `"gap"` leaves a short gap. Only straight pieces jump, and not within a few points of either line's ends. The app gives new lines `"arc"` |
 | `font`, `fontSize`, `align`, `textColor`, `text` | as for shapes | A label in the middle of the line. It wraps at 160 points |
-| `group` | none | As for shapes |
+| `group`, `layer` | none | As for shapes |
 
 An end is one of these:
 
@@ -209,13 +227,13 @@ In a text:
 
 ## Looking at a drawing
 
-`devdraw render` draws a page as PNG, PDF or SVG, so you can see what you made. In an SVG all text is drawn as outlines, so it needs no fonts:
+`devdraw render` draws a page as PNG, JPEG, PDF or SVG, so you can see what you made. In an SVG all text is drawn as outlines, so it needs no fonts:
 
 ```sh
 swift run devdraw render my.devdraw -o my.png
 ```
 
-`--page` takes the ID or number of a page, `--scale` the pixels per point of a PNG, `--transparent` leaves out the white background, and `--whole-page` shows the whole paper instead of cutting the picture to the drawing.
+`--page` takes the ID or number of a page, `--scale` the pixels per point of a PNG or JPEG, `--transparent` leaves out the white background, and `--whole-page` shows the whole paper instead of cutting the picture to the drawing.
 
 ## What the checker reports
 

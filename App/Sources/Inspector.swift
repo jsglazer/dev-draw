@@ -20,6 +20,10 @@ struct InspectorPanel: View {
             case .style: Inspector(model: model)
             case .data: DataPanel(model: model, canEdit: true)
             }
+            if model.layersPlace == .sidebar {
+                theme.color("border").frame(height: 1)
+                LayersPanel(model: model).frame(height: 240)
+            }
         }
         .background(theme.color("panel"))
     }
@@ -142,6 +146,7 @@ struct Inspector: View {
             }
             .pickerStyle(.segmented)
             .labelStyle(.iconOnly)
+            .help("Align text left, centre or right")
             if let shape = shapes.last {
                 Picker("Position", selection: shapeValue("vertical align", shape.verticalAlignment, \.verticalAlignment)) {
                     Label("Top", systemImage: "align.vertical.top").tag(VerticalAlignment.top)
@@ -150,6 +155,7 @@ struct Inspector: View {
                 }
                 .pickerStyle(.segmented)
                 .labelStyle(.iconOnly)
+                .help("Put text at the top, middle or bottom")
                 NumberRow(name: "Padding", value: shapeValue("padding", shape.padding, \.padding), range: 0 ... 10000)
             }
         }
@@ -188,7 +194,7 @@ struct Inspector: View {
     }
 }
 
-private struct ColorRow: View {
+struct ColorRow: View {
     let name: String
     @Binding var color: RGBA
     @Environment(\.self) private var environment
@@ -204,7 +210,7 @@ private struct ColorRow: View {
 }
 
 /// A colour that can be switched off.
-private struct PaintRow: View {
+struct PaintRow: View {
     let name: String
     @Binding var paint: RGBA?
     /// Used when it is switched on again.

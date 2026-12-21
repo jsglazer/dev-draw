@@ -34,8 +34,8 @@ public extension DrawingShape {
         guard let nodes else { return nil }
         var path = DrawingShape(id: id, kind: .path, x: x, y: y, width: width, height: height)
         (path.rotation, path.points, path.isClosed, path.isSmooth) = (rotation, nodes, true, kind == .ellipse)
-        (path.fill, path.stroke, path.label, path.verticalAlignment, path.padding, path.group, path.extra) = (
-            fill, stroke, label, verticalAlignment, padding, group, extra,
+        (path.fill, path.stroke, path.label, path.verticalAlignment, path.padding, path.group, path.layer, path.extra) = (
+            fill, stroke, label, verticalAlignment, padding, group, layer, extra,
         )
         return path
     }
@@ -83,6 +83,7 @@ struct OutlineSnap: Equatable {
 extension Page {
     /// The nearest corner of a shape within reach, or else the nearest place on an outline. Shapes in front come first.
     func outlineSnap(near point: DrawingPoint, reach: Double, excluding ids: Set<String> = []) -> OutlineSnap? {
+        let objects = visible
         var best: (snap: OutlineSnap, distance: Double)?
         for case let .shape(shape) in objects.reversed() where !ids.contains(shape.id) {
             for corner in shape.snapCorners {

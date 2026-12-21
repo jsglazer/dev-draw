@@ -39,7 +39,7 @@ extension CanvasDrag {
     static func attachment(at point: DrawingPoint, in page: Page, _ state: CanvasState, snaps: Bool) -> Attachment {
         let reach = max(state.reach, 8) * state.unit
         guard snaps else { return Attachment(end: ConnectorEnd(.free(point))) }
-        for case let .shape(shape) in page.objects.reversed() {
+        for case let .shape(shape) in page.visible.reversed() {
             let places = shape.anchors.map { ($0, shape.frame.point(atX: $0.x, y: $0.y).distance(to: point)) }
             let near = places.min { $0.1 < $1.1 }
             // The middle wins over a marked place that is further away, and has more room in a large shape.
@@ -125,7 +125,7 @@ extension CanvasDrag {
         // Both ends on the same shape without a place of their own would leave a line without length.
         if case let .nearestSide(id) = connector.to.place, connector.from.place == .nearestSide(of: id) { return Step(selection: []) }
         return Step(
-            commands: [.insert(.connector(connector), page: page.id, index: .max)], selection: [newID],
+            commands: [state.inserting(.connector(connector))], selection: [newID],
             guides: found.guides, target: found.target, anchor: found.anchor, created: newID,
         )
     }
@@ -161,7 +161,7 @@ extension CanvasDrag {
         let kind: ShapeKind = if case let .shape(kind) = state.tool { kind } else { .rectangle }
         var shape = DrawingShape(id: newID, kind: kind, x: box.minX, y: box.minY, width: box.width, height: box.height)
         if state.tool == .roundedRectangle { shape.radius = 12 }
-        return Step(commands: [.insert(.shape(shape), page: page.id, index: .max)], selection: [newID], guides: guides, created: newID)
+        return Step(commands: [state.inserting(.shape(shape))], selection: [newID], guides: guides, created: newID)
     }
 
     /// A click on the first corner closes the polygon. One on the last corner, such as a double click, ends it as an open line.
@@ -192,7 +192,7 @@ extension CanvasDrag {
         if isClosed, state.merges, let first = corners.first, let merged = page.merging(shape, startedAt: first, tolerance: near) {
             return Step(commands: [merged.command], selection: [merged.id])
         }
-        return Step(commands: [.insert(.shape(shape), page: page.id, index: .max)], selection: [newID], created: newID)
+        return Step(commands: [state.inserting(.shape(shape))], selection: [newID], created: newID)
     }
 
     /// Ends the polygon where it is.
@@ -210,6 +210,6 @@ extension CanvasDrag {
         points = FreeformLine.limited(points)
         guard points.count >= 2 else { return Step(selection: []) }
         let shape = FreeformLine.shape(id: newID, through: points, isClosed: isClosed)
-        return Step(commands: [.insert(.shape(shape), page: page.id, index: .max)], selection: [newID], created: newID)
+        return Step(commands: [state.inserting(.shape(shape))], selection: [newID], created: newID)
     }
 }

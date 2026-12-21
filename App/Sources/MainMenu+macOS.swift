@@ -68,6 +68,7 @@
                 item("Move To…", "moveDocument:"),
                 .separator(),
                 item(.export),
+                item(.print),
             ])
         }
 
@@ -117,13 +118,25 @@
         }
 
         private static func tools() -> NSMenu {
-            menu("Tools", AppCommand.all.filter { if case .tool = $0.command { true } else { false } }.map { item($0.command) })
+            menu("Tools", AppCommand.all.filter { if case .tool = $0.command { true } else { false } }.map { item($0.command) } + [
+                .separator(), item(.nextShape), item(.look),
+            ])
         }
 
         /// What a right click on the page shows.
-        static func objectMenu() -> NSMenu {
-            let lists = [ObjectAction.editing, ObjectAction.format, ObjectAction.order, ObjectAction.grouping]
-            return menu("", Array(lists.map(items).joined(separator: [.separator()])))
+        static func objectMenu(for model: DocumentModel) -> NSMenu {
+            let layers = model.layerChoices.map { choice in
+                let item = item(.object(.moveToLayer(choice.layer.id)))
+                item.title = choice.layer.name
+                item.state = choice.isOn ? .on : .off
+                return item
+            }
+            let lists = [
+                items(ObjectAction.editing), items(ObjectAction.grouping) + [submenu(menu("Move to Layer", layers))], items(ObjectAction.format),
+                items(ObjectAction.order),
+            ]
+            // Each separator is an item of its own: AppKit refuses one that is in a menu already.
+            return menu("", Array(lists.enumerated().map { ($0.offset == 0 ? [] : [.separator()]) + $0.element }.joined()))
         }
 
         private static func view() -> NSMenu {
@@ -131,7 +144,11 @@
             let items = menu("View", [
                 item(.actualSize), item(.zoomIn), item(.zoomOut),
                 .separator(),
-                item(.showInspector), item(.showData), item(.reloadData),
+                item(.toggleGrid),
+                .separator(),
+                item(.showInspector), item(.showLayers), item(.floatLayers),
+                .separator(),
+                item(.showData), item(.linkData), item(.reloadData),
                 .separator(),
             ])
             for entry in style.items {

@@ -49,6 +49,12 @@ struct DataPanel: View {
             case let .failure(error): problem = error.localizedDescription
             }
         }
+        .onChange(of: model.wantsDataFile, initial: true) {
+            guard model.wantsDataFile else { return }
+            model.wantsDataFile = false
+            // The panel may only just have appeared, and cannot present anything before it is there.
+            Task { pick(.newLink) }
+        }
         .fileDialogDefaultDirectory(model.host?.drawingURL?.deletingLastPathComponent())
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -87,7 +93,7 @@ struct DataPanel: View {
                 }
             }
             if !data.links.isEmpty {
-                Button { Task { await data.reload() } } label: {
+                Button { model.perform(.reloadData) } label: {
                     Label { Text(data.isReading ? "Reading…" : "Reload Data") } icon: { Image(systemName: "arrow.clockwise") }
                 }
                 .disabled(data.isReading)
@@ -109,6 +115,7 @@ struct DataPanel: View {
                     } label: { Image(systemName: "ellipsis.circle") }
                         .menuIndicator(.hidden)
                         .buttonStyle(.borderless)
+                        .help("Actions for \(link.alias)")
                         .accessibilityLabel("Actions for \(link.alias)")
                 }
             }
@@ -180,6 +187,7 @@ struct DataPanel: View {
                         } label: { Image(systemName: "ellipsis.circle") }
                             .menuIndicator(.hidden)
                             .buttonStyle(.borderless)
+                            .help("Actions for \(entry.id)")
                             .accessibilityLabel("Actions for \(entry.id)")
                     }
                     Button("Insert \(entry.id)", systemImage: "text.insert") { model.insertVariable(entry.id) }
@@ -208,6 +216,7 @@ struct DataPanel: View {
                     Button("Remove access to \(item.name)", systemImage: "xmark.circle") { data.access.remove(item) }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
+                        .help("Remove access to \(item.name)")
                 }
             }
             Button("Allow a Folder…", systemImage: "folder.badge.plus") { pick(.folder) }

@@ -94,6 +94,113 @@ struct PageTests {
         #expect(model.page.objects.count == 2 && model.shape("a")?.kind == .path && model.selection == ["a"])
     }
 
+    // MARK: Layers
+
+    @Test func layersWorkThroughTheModel() throws {
+        let model = try model()
+        let count = model.page.objects.count
+        model.select(["a"])
+        model.addLayer()
+        let new = model.activeLayer
+        #expect(model.page.allLayers.count == 2 && new.name == "Layer 2" && model.lastCommand == "New Layer" && model.selection == ["a"])
+        model.perform(.moveToLayer(new.id))
+        #expect(model.page.objects(onLayers: [new.id]).map(\.id) == ["a"] && !model.canPerform(.moveToLayer(new.id)))
+        model.renameLayer(new.id, to: "  Notes ")
+        model.renameLayer(new.id, to: " ")
+        #expect(model.activeLayer.name == "Notes")
+        model.toggleLayer(model.activeLayer, \.isLocked)
+        #expect(model.selection.isEmpty && model.object(at: CGPoint(x: 101, y: 140), unit: 1, reach: 6) == nil && model.lastCommand == "Lock Layer")
+        // Nothing can be drawn or pasted there.
+        model.tool = .shape(.rectangle)
+        model.press(at: CGPoint(x: 10, y: 300), unit: 1, reach: 6)
+        model.release(at: CGPoint(x: 10, y: 300))
+        model.paste("text")
+        #expect(model.page.objects.count == count && model.lastCommand.contains("locked"))
+        model.toggleLayer(model.activeLayer, \.isLocked)
+        model.paste("text")
+        #expect(model.page.objects(onLayers: [new.id]).count == 2)
+        model.pickLayer("layer-1", extends: true)
+        #expect(model.selectedLayers == ["layer-1", new.id])
+        model.mergeLayers()
+        #expect(model.page.allLayers.map(\.name) == ["Notes"] && model.page.objects.count == count + 1)
+        model.addLayer()
+        model.pickLayer(new.id)
+        model.deleteLayers()
+        #expect(model.page.objects.isEmpty && model.page.allLayers.count == 1)
+        model.undo()
+        #expect(model.page.objects.count == count + 1 && model.lastCommand == "Undo")
+    }
+
+    @Test func severalLayersArePickedAndLetGo() throws {
+        let model = try model()
+        model.addLayer()
+        model.addLayer()
+        let ids = model.page.allLayers.map(\.id)
+        #expect(model.selectedLayers == [ids[2]])
+        model.pickLayer(ids[0], adds: true)
+        #expect(model.selectedLayers == [ids[0], ids[2]] && model.activeLayer.id == ids[0])
+        model.pickLayer(ids[0], adds: true)
+        #expect(model.selectedLayers == [ids[2]] && model.activeLayer.id == ids[2])
+        model.pickLayer(ids[2], adds: true)
+        #expect(model.selectedLayers == [ids[2]], "one stays picked")
+    }
+
+    // MARK: Keys, looks and printing
+
+    @Test func singleKeysWorkOnlyWithoutASelection() throws {
+        let model = try model(), grid = preferences.usesGrid
+        #expect(Set(AppCommand.plainKeys.map(\.key)).count == AppCommand.plainKeys.count && AppCommand.plainKeys.allSatisfy { $0.command.entry != nil })
+        model.select(["a"])
+        #expect(!model.performPlainKey("g") && preferences.usesGrid == grid)
+        model.select([])
+        #expect(model.performPlainKey("g") && preferences.usesGrid != grid && model.lastCommand == (grid ? "Hide Grid" : "Show Grid"))
+        #expect(model.performPlainKey("n") && model.tool == .nodes && model.performPlainKey("l") && model.tool == .line)
+        #expect(model.performPlainKey("s") && model.tool == .select && !model.performPlainKey("x"))
+        var tools: [CanvasTool] = []
+        for _ in 0 ..< 10 { #expect(model.performPlainKey("d")); tools.append(model.tool) }
+        #expect(Set(tools).count == 9 && tools[0] == .shape(.rectangle) && tools[7] == .polygon && tools[8] == .freeform && tools[9] == tools[0])
+        #expect(model.lastCommand == "Rectangle")
+        #expect(model.performPlainKey("c") && model.showsLook && model.performPlainKey("e") && model.showsExport)
+        #expect(model.performPlainKey("p") && model.showsPrint)
+        #expect(!model.performPlainKey("r"), "there is no linked file to reload")
+        #expect(model.performPlainKey("f") && model.inspectorTab == .data && model.showsInspector && !model.wantsDataFile, "the drawing has no folder yet")
+    }
+
+    @Test func newObjectsGetTheChosenLook() throws {
+        let look = DrawingLook(fill: nil, stroke: Stroke(color: RGBA(red: 0, green: 0, blue: 1, alpha: 0.4), width: 3, dash: .dotted), textColor: .black)
+        #expect(DrawingLook(stored: look.stored) == look && DrawingLook(stored: [:]) == nil)
+        let model = try model()
+        preferences.look = look
+        model.tool = .shape(.ellipse)
+        model.press(at: CGPoint(x: 10, y: 300), unit: 1, reach: 6)
+        model.release(at: CGPoint(x: 10, y: 300))
+        guard case let .shape(shape)? = model.page.objects.last else { Issue.record("no shape"); return }
+        #expect(shape.kind == .ellipse && shape.fill == nil && shape.stroke.width == 3 && shape.stroke.dash == .dotted && model.lastCommand == "Draw Ellipse")
+        #expect(model.shape("a")?.stroke.width == 1.5, "the others stay as they are")
+    }
+
+    @Test func theAreaFallsBackToEverything() throws {
+        let model = try model()
+        model.select([])
+        #expect(AreaChoice.available(in: model) == [.extents] && AreaChoice.selection.area(in: model) == .extents)
+        #expect(AreaChoice.page.area(in: model) == .extents && AreaChoice.screen.area(in: model) == .extents)
+        model.select(["a"])
+        model.visibleRect = { CGRect(x: 0, y: 0, width: 300, height: 200) }
+        model.perform([.setPaper(Paper.Format.letter.paper, page: model.page.id)])
+        #expect(AreaChoice.available(in: model) == AreaChoice.allCases && AreaChoice.selection.area(in: model) == .selection(["a"]))
+        #expect(try model.printout(.page).starts(with: Data("%PDF".utf8)))
+    }
+
+    @Test func theLayersPanelOpensInTheSidebarOrOnItsOwn() throws {
+        let model = try model()
+        model.perform(.showLayers)
+        #expect(model.layersPlace == .sidebar && model.showsInspector)
+        model.perform(.floatLayers)
+        #expect(model.layersPlace == .floating)
+        model.perform(.showLayers)
+        #expect(model.layersPlace == .hidden)
+    }
+
     @Test func theShortcutsFileIsFollowed() throws {
         let folder = try TemporaryFolder()
         let shortcuts = Shortcuts(url: folder.url.appending(path: "sub/shortcuts.json"))

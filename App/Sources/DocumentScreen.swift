@@ -62,14 +62,21 @@ struct DocumentScreen: View {
             if canEdit { ToolStrip(model: model) }
             Canvas(model: model, zoom: $model.zoom, background: theme.platformColor("bg"), accent: theme.platformColor("accent"))
                 .ignoresSafeArea(.keyboard)
-                .ignoresSafeArea(.container, edges: .bottom)
+                .ignoresSafeArea(.container, edges: canEdit ? [] : .bottom)
+            #if os(iOS)
+                .overlay(alignment: .bottomTrailing) { if canEdit, model.layersPlace == .floating { FloatingLayers(model: model) } }
+                .clipped()
+            #endif
             if model.pageCount > 1 {
                 Text("Showing page 1 of \(model.pageCount)").font(.callout).foregroundStyle(theme.color("muted")).padding(6)
             }
+            if canEdit { StatusBar(model: model) }
         }
         .background(theme.color("bg"))
         .inspector(isPresented: $model.showsInspector) { InspectorPanel(model: model).inspectorColumnWidth(min: 240, ideal: 270, max: 340) }
         .sheet(isPresented: $model.showsExport) { ExportSheet(model: model) }
+        .sheet(isPresented: $model.showsPrint) { PrintSheet(model: model) }
+        .sheet(isPresented: $model.showsLook) { LookSheet(preferences: model.preferences) }
         #if os(iOS)
             // In a narrow window the inspector would leave little room for the page, or even cover it as a sheet.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
@@ -83,25 +90,32 @@ struct DocumentScreen: View {
     @ToolbarContentBuilder private var panelButtons: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             exportButton
-            if canEdit { Button("Inspector", systemImage: "sidebar.trailing") { model.showsInspector.toggle() }.help("Show or hide the inspector") }
+            if canEdit {
+                printButton
+                Button("Layers", systemImage: "square.3.layers.3d") { model.perform(.showLayers) }.help(AppCommand.showLayers.help)
+                Button("Inspector", systemImage: "sidebar.trailing") { model.perform(.showInspector) }.help(AppCommand.showInspector.help)
+            }
         }
     }
 
     private var exportButton: some View {
-        Button("Export", systemImage: "square.and.arrow.up") { model.showsExport = true }.disabled(model.page.objects.isEmpty)
-            .help("Export as PNG, PDF or SVG")
+        Button("Export", systemImage: "square.and.arrow.up") { model.perform(.export) }.disabled(!model.canPerform(.export)).help(AppCommand.export.help)
+    }
+
+    private var printButton: some View {
+        Button("Print", systemImage: "printer") { model.perform(.print) }.disabled(!model.canPerform(.print)).help(AppCommand.print.help)
     }
 
     @ToolbarContentBuilder private var zoomButtons: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             // An iPhone has no room for these beside the title. Pinching works there.
             if canEdit {
-                Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoom = ZoomRange.step(model.zoom, by: 0.8) }
+                Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.perform(.zoomOut) }.help(AppCommand.zoomOut.help)
             }
-            Button { model.zoom = 1 } label: { Text(model.zoom, format: .percent.precision(.fractionLength(0))).monospacedDigit() }
-                .help("Zoom to 100%")
+            Button { model.perform(.actualSize) } label: { Text(model.zoom, format: .percent.precision(.fractionLength(0))).monospacedDigit() }
+                .help(AppCommand.actualSize.help)
             if canEdit {
-                Button("Zoom In", systemImage: "plus.magnifyingglass") { model.zoom = ZoomRange.step(model.zoom, by: 1.25) }
+                Button("Zoom In", systemImage: "plus.magnifyingglass") { model.perform(.zoomIn) }.help(AppCommand.zoomIn.help)
             }
         }
     }
@@ -109,18 +123,19 @@ struct DocumentScreen: View {
     #if os(iOS)
         @ToolbarContentBuilder private var undoButtons: some ToolbarContent {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo).disabled(!model.canUndo)
-                Button("Redo", systemImage: "arrow.uturn.forward", action: model.redo).disabled(!model.session.canRedo)
+                Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo).disabled(!model.canUndo).help("Undo (⌘Z)")
+                Button("Redo", systemImage: "arrow.uturn.forward", action: model.redo).disabled(!model.session.canRedo).help("Redo (⇧⌘Z)")
             }
         }
 
-        private var settingsButton: some View { Button("Settings", systemImage: "gearshape") { showsSettings = true } }
+        private var settingsButton: some View { Button("Settings", systemImage: "gearshape") { showsSettings = true }.help("Settings") }
 
         /// An iPhone has room for one button.
         private var viewerMenu: some ToolbarContent {
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis.circle") {
                     exportButton
+                    printButton
                     Button("Data", systemImage: "tablecells") { showsData = true }
                     settingsButton
                 }

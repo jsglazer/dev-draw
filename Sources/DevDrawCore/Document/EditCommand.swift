@@ -9,6 +9,8 @@ public enum EditCommand: Equatable, Sendable {
     case reorder(page: String, ids: [String])
     /// Gives a page a size, or makes it an infinite canvas.
     case setPaper(Paper?, page: String)
+    /// Replaces the layers of a page. Objects that name a layer which is gone are on the lowest one.
+    case setLayers([DrawingLayer], page: String)
     /// Replaces the links to data files and their stored values.
     case setData([DataLink])
     /// Replaces the whole drawing, when it was loaded from disk.
@@ -28,6 +30,8 @@ public enum EditError: Error, Equatable, Sendable {
     case valueOutOfRange(String)
     /// A new order does not hold every object of the page once.
     case incompleteOrder(page: String)
+    /// Two layers have the same ID, or one has none.
+    case invalidLayers(page: String)
     /// Two linked files have the same alias, or a name cannot be used.
     case invalidData(alias: String)
     case label(LabelError)
@@ -61,6 +65,9 @@ extension Drawing {
         case let .setPaper(paper, pageID):
             return try set(paper, pageID)
 
+        case let .setLayers(layers, pageID):
+            return try set(layers, pageID)
+
         case let .setData(links):
             return try set(links)
 
@@ -89,6 +96,13 @@ extension Drawing {
         }
         pages[page].paper = new
         return .setPaper(old, page: pageID)
+    }
+
+    private mutating func set(_ layers: [DrawingLayer], _ pageID: String) throws(EditError) -> EditCommand {
+        guard let page = pages.firstIndex(where: { $0.id == pageID }) else { throw .unknownPage(pageID) }
+        guard Set(layers.map(\.id)).count == layers.count, layers.allSatisfy({ !$0.id.isEmpty }) else { throw .invalidLayers(page: pageID) }
+        defer { pages[page].layers = layers }
+        return .setLayers(pages[page].layers, page: pageID)
     }
 
     private mutating func set(_ links: [DataLink]) throws(EditError) -> EditCommand {

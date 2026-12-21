@@ -58,8 +58,8 @@ struct VariableRenderingTests {
         let renderer = DrawingRenderer(variables: drawing.variables)
         renderer.isOutdated = { _ in true }
         let (marked, plain) = (SVGSurface(), SVGSurface())
-        renderer.draw(drawing.pages[0], on: marked)
-        DrawingRenderer(variables: drawing.variables).draw(drawing.pages[0], on: plain)
+        renderer.draw(drawing.pages[0].objects, of: drawing.pages[0], on: marked)
+        DrawingRenderer(variables: drawing.variables).draw(drawing.pages[0].objects, of: drawing.pages[0], on: plain)
         let area = CGRect(x: 0, y: 0, width: 260, height: 200)
         #expect(marked.document(showing: area, background: nil) == plain.document(showing: area, background: nil))
     }

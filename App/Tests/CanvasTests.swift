@@ -338,6 +338,27 @@
             #expect(try item("Copy Format").keyEquivalent == "c" && item("Copy").keyEquivalent == "c")
         }
 
+        @Test func aLetterIsACommandOrWritesIntoTheSelection() throws {
+            try press(x: 1170, y: 10)
+            try key("l")
+            #expect(model.tool == .line)
+            try key("s")
+            #expect(model.tool == .select)
+            try press(x: 200, y: 660)
+            try key("l")
+            #expect(model.shape("empty")?.text == "l" && model.tool == .select)
+        }
+
+        @Test func theContextMenuGroupsAndListsTheLayers() throws {
+            model.addLayer()
+            model.renameLayer(model.activeLayer.id, to: "Notes")
+            let menu = try #require(canvas.menu(for: event(.rightMouseDown, 200, 660)))
+            #expect(model.selection == ["empty"])
+            #expect(menu.items.contains { $0.title == "Group" } && menu.items.contains { $0.title == "Ungroup" })
+            let layers = try #require(menu.items.first { $0.title == "Move to Layer" }?.submenu)
+            #expect(layers.items.map(\.title) == ["Notes", "Layer 1"] && layers.items.map(\.state) == [.off, .on])
+        }
+
         @Test func returnEndsAnOpenPolygon() throws {
             model.tool = .polygon
             for (x, y) in [(700.0, 600.0), (900, 600)] { try press(x: x, y: y) }

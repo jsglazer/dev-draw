@@ -16,6 +16,7 @@ enum ObjectAction: Hashable {
     case copyFormat, pasteFormat
     case group, ungroup
     case layer(Page.Layer)
+    case moveToLayer(String)
     case align(Page.Alignment)
     case distributeHorizontally, distributeVertically
 
@@ -37,6 +38,7 @@ enum ObjectAction: Hashable {
         case .pasteFormat: "Paste Format"
         case .group: "Group"
         case .ungroup: "Ungroup"
+        case .moveToLayer: "Move to Layer"
         case .layer(.front): "Bring to Front"
         case .layer(.forward): "Bring Forward"
         case .layer(.backward): "Send Backward"
@@ -64,6 +66,7 @@ enum ObjectAction: Hashable {
         case .pasteFormat: "paintbrush.fill"
         case .group: "square.on.square.squareshape.controlhandles"
         case .ungroup: "squareshape.split.2x2"
+        case .moveToLayer: "square.3.layers.3d"
         case .layer(.front): "square.3.layers.3d.top.filled"
         case .layer(.forward): "square.2.layers.3d.top.filled"
         case .layer(.backward): "square.2.layers.3d.bottom.filled"
@@ -154,7 +157,8 @@ extension DocumentModel {
         case .copy, .cut, .duplicate, .delete, .layer, .copyFormat: !selection.isEmpty
         case .pasteFormat: !selection.isEmpty && preferences.copiedFormat != nil
         case .paste: SystemClipboard.hasText || SystemClipboard.hasPicture
-        case .selectAll: !page.objects.isEmpty
+        case .selectAll: !page.editable.isEmpty
+        case let .moveToLayer(id): !page.moving(selection, toLayer: id).isEmpty
         case .group: selection.count > 1
         case .ungroup: page.objects.contains { selection.contains($0.id) && $0.group != nil }
         case .align: page.unitCount(selection) > 1
@@ -164,17 +168,18 @@ extension DocumentModel {
 
     func perform(_ action: ObjectAction) {
         endEditing()
+        note(action.title)
         switch action {
         case .copy: copySelection()
         case .cut:
             copySelection()
             perform(page.removing(selection))
         case .paste: pasteFromClipboard()
-        case .duplicate: add(page.copies(of: selection), x: 20, y: 20)
+        case .duplicate: add(page.copies(of: selection), keepsLayers: true, x: 20, y: 20)
         case .delete: perform(page.removing(selection))
         case .selectAll:
             tool = .select
-            select(Set(page.objects.map(\.id)))
+            select(Set(page.editable.map(\.id)))
         case .copyFormat: preferences.copiedFormat = page.objects.last { selection.contains($0.id) }.map(ObjectFormat.init)
         case .pasteFormat: if let format = preferences.copiedFormat { perform(page.changing(selection, format.apply)) }
         default: perform(arranging(action))
@@ -186,6 +191,7 @@ extension DocumentModel {
         case .group: page.grouping(selection)
         case .ungroup: page.ungrouping(selection)
         case let .layer(layer): page.moving(selection, to: layer)
+        case let .moveToLayer(id): page.moving(selection, toLayer: id)
         case let .align(alignment): page.aligning(selection, alignment)
         case .distributeHorizontally: page.distributing(selection, .horizontal)
         case .distributeVertically: page.distributing(selection, .vertical)
@@ -193,7 +199,17 @@ extension DocumentModel {
         }
     }
 
-    func nudge(x: Double, y: Double) { perform(page.moving(selection, x: x, y: y), name: "nudge") }
+    func nudge(x: Double, y: Double) {
+        guard !selection.isEmpty else { return }
+        perform(page.moving(selection, x: x, y: y), name: "nudge")
+        note("Nudge")
+    }
+
+    /// The layers for a menu, foremost first, and whether everything that is selected is on one.
+    var layerChoices: [(layer: DrawingLayer, isOn: Bool)] {
+        let used = Set(page.objects.filter { selection.contains($0.id) }.map { page.layer(of: $0).id })
+        return page.allLayers.reversed().map { ($0, used == [$0.id]) }
+    }
 
     private func copySelection() {
         guard !selection.isEmpty else { return }
@@ -223,7 +239,11 @@ extension DocumentModel {
     func paste(_ text: String) {
         if let objects = Clipboard.objects(in: text) {
             // Beside the original if that is still there, or else in its old place.
-            let isHere = objects.contains { page.objects.contains($0) }
+            let isHere = objects.contains { object in
+                guard var original = session.drawing.object(object.id) else { return false }
+                original.layer = nil
+                return original == object
+            }
             return add(objects, x: isHere ? 20 : 0, y: isHere ? 20 : 0)
         }
         if let drawio = DrawioClipboard.read(text) {
@@ -234,6 +254,7 @@ extension DocumentModel {
         guard !clean.isEmpty, clean.utf16.count <= LabelLimits.maxLabelLength else { return }
         var box = DrawingShape(id: "text", kind: .text, x: visibleCenter.x - 120, y: visibleCenter.y - 12, width: 240, height: 24)
         box.label.text = clean
+        box.label.style.color = preferences.look.textColor
         if let height = renderer.textHeight(of: box) { box.height = max(box.height, height.rounded(.up)) }
         add([.shape(box)], x: 0, y: 0)
     }
@@ -254,8 +275,11 @@ extension DocumentModel {
         #endif
     }
 
-    private func add(_ objects: [DrawingObject], x: Double, y: Double) {
-        let (commands, ids) = session.drawing.adding(objects, to: page, x: x, y: y)
+    /// - Parameter keepsLayers: each goes to the layer it names, and not to the active one.
+    private func add(_ objects: [DrawingObject], keepsLayers: Bool = false, x: Double, y: Double) {
+        if !keepsLayers, explainBlockedLayer() { return beep() }
+        let layer = keepsLayers || page.layers.isEmpty ? nil : activeLayer.id
+        let (commands, ids) = session.drawing.adding(objects, to: page, layer: layer, x: x, y: y)
         perform(commands)
         tool = .select
         select(ids.intersection(page.objects.map(\.id)))

@@ -75,6 +75,9 @@
         var drawingName: String { fileURL.deletingPathExtension().lastPathComponent }
         var drawingURL: URL? { fileURL }
 
+        /// The page's own window shows the list of layers.
+        func layersPlaceDidChange() {}
+
         func sessionDidChange() {
             guard let model else { return }
             updateChangeCount(model.session.hasUnsavedChanges ? .done : .cleared)

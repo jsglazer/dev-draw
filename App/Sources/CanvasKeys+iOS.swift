@@ -22,7 +22,8 @@
             // While a label is open, these belong to its text.
             guard textView == nil else { return chosen }
             let arrows = [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow]
-            return chosen + arrows.flatMap { [command($0, [], #selector(nudge)), command($0, .shift, #selector(nudge))] } + [
+            let plain = model.selection.isEmpty ? AppCommand.plainKeys.map { command($0.key, [], #selector(performPlainKey)) } : []
+            return chosen + plain + arrows.flatMap { [command($0, [], #selector(nudge)), command($0, .shift, #selector(nudge))] } + [
                 command("\u{8}", [], #selector(deleteSelection)), command(UIKeyCommand.inputDelete, [], #selector(deleteSelection)),
                 command("\r", [], #selector(editSelection)), command(UIKeyCommand.inputEscape, [], #selector(escape)),
             ]
@@ -58,6 +59,8 @@
             guard let id = key.propertyList as? String, let entry = AppCommand.all.first(where: { $0.id == id }) else { return }
             model.perform(entry.command)
         }
+
+        @objc func performPlainKey(_ key: UIKeyCommand) { if let input = key.input { _ = model.performPlainKey(input) } }
 
         @objc func escape() {
             if !model.corners.isEmpty { model.dropPolygon() } else if model.tool != .select { model.tool = .select } else { model.select([]) }

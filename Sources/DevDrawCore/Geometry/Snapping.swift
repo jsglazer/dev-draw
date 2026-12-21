@@ -35,7 +35,7 @@ struct Snapper {
     init(_ page: Page, excluding ids: Set<String>, _ settings: SnapSettings) {
         self.settings = settings
         guard settings.toShapes else { return }
-        for case let .shape(shape) in page.objects where !ids.contains(shape.id) {
+        for case let .shape(shape) in page.visible where !ids.contains(shape.id) {
             let box = shape.bounds
             for x in [box.minX, box.midX, box.maxX] { vertical.append(Line(position: x, from: box.minY, to: box.maxY)) }
             for y in [box.minY, box.midY, box.maxY] { horizontal.append(Line(position: y, from: box.minX, to: box.maxX)) }

@@ -57,8 +57,16 @@
           "minItems": 2,
           "maxItems": 2
         },
+        "layers": {
+          "description": "From back to front. Objects name their layer by its ID. Without this list the page has a single layer.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/layer"
+          },
+          "default": []
+        },
         "objects": {
-          "description": "From back to front.",
+          "description": "From back to front within each layer.",
           "type": "array",
           "items": {
             "if": {
@@ -76,6 +84,38 @@
             }
           },
           "default": []
+        }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "description": "Used by no other layer of the page.",
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "description": "Without it, the ID.",
+          "type": "string"
+        },
+        "hidden": {
+          "description": "Not shown on the canvas.",
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "description": "Shown, but not to be selected or changed on the canvas.",
+          "type": "boolean",
+          "default": false
+        },
+        "print": {
+          "description": "Whether prints and exports contain it, no matter whether it is hidden.",
+          "type": "boolean",
+          "default": true
         }
       }
     },
@@ -267,6 +307,11 @@
           "type": "string",
           "minLength": 1
         },
+        "layer": {
+          "description": "ID of a layer of the page. Without it, the object is on the lowest.",
+          "type": "string",
+          "minLength": 1
+        },
         "text": {
           "$ref": "#/$defs/text"
         }
@@ -436,6 +481,11 @@
         },
         "group": {
           "description": "Objects of a page with the same group name are selected and moved together.",
+          "type": "string",
+          "minLength": 1
+        },
+        "layer": {
+          "description": "ID of a layer of the page. Without it, the object is on the lowest.",
           "type": "string",
           "minLength": 1
         },

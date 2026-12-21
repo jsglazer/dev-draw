@@ -49,7 +49,7 @@ extension Page {
     /// The open path, front first, with a loose end nearest a point, and whether that end is its first corner.
     private func looseEnd(near point: DrawingPoint, tolerance: Double, excluding ids: Set<String>) -> (DrawingShape, Bool)? {
         var best: (shape: DrawingShape, atStart: Bool, distance: Double)?
-        for case let .shape(shape) in objects.reversed() where !ids.contains(shape.id) {
+        for case let .shape(shape) in editable.reversed() where !ids.contains(shape.id) {
             guard let ends = shape.looseEnds else { continue }
             for (end, atStart) in [(ends.first, true), (ends.last, false)] {
                 let distance = end.distance(to: point)
@@ -65,7 +65,7 @@ extension Page {
     /// - Returns: nil if no shape has a corner there, or the two do not touch along more than a point.
     func merging(_ shape: DrawingShape, startedAt start: DrawingPoint, tolerance: Double) -> (command: EditCommand, id: String)? {
         guard shape.canMerge else { return nil }
-        for case let .shape(other) in objects.reversed() where other.id != shape.id && other.canMerge {
+        for case let .shape(other) in editable.reversed() where other.id != shape.id && other.canMerge {
             guard other.snapCorners.contains(where: { $0.distance(to: start) <= max(tolerance, 0.01) }) else { continue }
             let parts = other.placedOutline.union(shape.placedOutline, using: .winding).polylines()
             guard parts.count == 1, parts[0].isClosed, let first = parts[0].points.first else { return nil }

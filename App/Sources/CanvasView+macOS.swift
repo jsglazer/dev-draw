@@ -16,6 +16,7 @@
         init(model: DocumentModel) {
             self.model = model
             super.init(frame: .zero)
+            model.visibleRect = { [weak self] in self.flatMap { $0.enclosingScrollView == nil ? nil : $0.visibleRect } }
             model.isComposing = { [weak self] in self?.textView?.isComposing == true }
             model.insertIntoLabel = { [weak self] text in
                 self?.updateVisibleCenter()
@@ -134,7 +135,7 @@
             } else {
                 model.select([])
             }
-            return MainMenu.objectMenu()
+            return MainMenu.objectMenu(for: model)
         }
 
         override func resetCursorRects() {
@@ -153,8 +154,15 @@
                 // Typing on a selected shape writes into it.
                 let isText = event.modifierFlags.isDisjoint(with: [.command, .control, .function])
                     && event.characters?.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7F } == true
-                if isText, editSelected() { textView?.keyDown(with: event) } else { super.keyDown(with: event) }
+                if isText, editSelected() { textView?.keyDown(with: event) } else if !plainKey(event) { super.keyDown(with: event) }
             }
+        }
+
+        /// Single letters are commands while nothing is selected.
+        private func plainKey(_ event: NSEvent) -> Bool {
+            guard !event.isARepeat, event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift, .function]),
+                  let key = event.charactersIgnoringModifiers?.lowercased() else { return false }
+            return model.performPlainKey(key)
         }
 
         private func nudge(_ event: NSEvent) {

@@ -106,6 +106,9 @@ private struct ShortcutSection: View {
                     NSWorkspace.shared.activateFileViewerSelecting([shortcuts.url])
                 }
             #endif
+            DisclosureGroup("Single keys, when nothing is selected") {
+                ForEach(AppCommand.plainKeys, id: \.key) { key, command in LabeledContent(command.entry?.title ?? "", value: key.uppercased()) }
+            }
             DisclosureGroup("All commands") {
                 ForEach(AppCommand.all, id: \.id) { entry in LabeledContent(entry.title, value: shortcuts[entry.command]?.symbols ?? "–") }
             }

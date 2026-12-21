@@ -42,6 +42,8 @@ public struct CanvasDrag: Sendable {
         case draw(Connector?)
         case freeform
         case corner
+        /// Drawing on a layer that is hidden or locked does nothing.
+        case nothing
     }
 
     let state: CanvasState
@@ -67,6 +69,9 @@ public struct CanvasDrag: Sendable {
         var selection = state.selection
         var wasSelected = false
         switch state.tool {
+        case _ where state.tool != .select && state.tool != .nodes && !state.canDraw:
+            newID = ""
+            action = .nothing
         case .select, .nodes:
             newID = ""
             let handles = SelectionHandles(page, selection: selection, unit: state.unit, editsNodes: state.tool == .nodes)
@@ -97,12 +102,9 @@ public struct CanvasDrag: Sendable {
             // New lines hop over the ones they cross. Files without the field keep plain crossings.
             connector.jumps = .arc
             action = .draw(connector)
-        case .freeform:
+        case .freeform, .polygon:
             newID = names.take(ShapeKind.path.rawValue)
-            action = .freeform
-        case .polygon:
-            newID = names.take(ShapeKind.path.rawValue)
-            action = .corner
+            action = state.tool == .polygon ? .corner : .freeform
         }
         self.selection = selection
         self.wasSelected = wasSelected
@@ -134,16 +136,6 @@ public struct CanvasDrag: Sendable {
             return .bend(connector, index: leg)
         default: return nil
         }
-    }
-
-    /// Whether the press took hold of something. On a touch screen an empty place scrolls instead.
-    public var holdsSomething: Bool {
-        if case .marquee = action { false } else { true }
-    }
-
-    /// Whether the press is on something that was already selected, or draws something new.
-    public var holdsSelection: Bool {
-        if case .move = action { wasSelected } else { holdsSomething }
     }
 
     // MARK: Moving the pointer
@@ -178,6 +170,7 @@ public struct CanvasDrag: Sendable {
             let shift = snapper(excluding: [], modifiers).shift(for: box)
             return drawn(box.offsetBy(dx: shift.x, dy: shift.y), [])
         case .corner: return addCorner(at: start, modifiers)
+        case .nothing: return Step(selection: selection, corners: state.corners)
         default:
             return Step(selection: selection)
         }
@@ -195,6 +188,7 @@ public struct CanvasDrag: Sendable {
         case .marquee: marquee(to: point)
         case .connectorEnd, .bend, .node: pointStep(to: point, modifiers, isFinal: isFinal)
         case .draw, .freeform, .corner: drawingStep(to: point, modifiers, isFinal: isFinal)
+        case .nothing: Step(selection: selection, corners: state.corners)
         }
     }
 
@@ -284,10 +278,40 @@ public struct CanvasDrag: Sendable {
 
     private func marquee(to point: DrawingPoint) -> Step {
         let box = CGRect(around: [start, point])
-        let inside = Set(page.objects.filter {
+        let inside = Set(page.editable.filter {
             let bounds = page.bounds(of: $0)
             return !bounds.isNull && box.contains(bounds)
         }.map(\.id))
         return Step(selection: selection.union(page.expanded(inside)), marquee: box)
     }
+}
+
+/// What a press does, for whoever carries it out.
+public extension CanvasDrag {
+    /// What the status bar calls it, for a press that does not draw.
+    var name: String {
+        switch action {
+        case .move: "Move"
+        case .resize: "Resize"
+        case .rotate: "Rotate"
+        case .connectorEnd: "Move Line End"
+        case .bend: "Bend Line"
+        case .node: "Edit Node"
+        case .marquee: "Select"
+        case .draw, .freeform, .corner, .nothing: "Draw"
+        }
+    }
+
+    /// Whether the press took hold of something. On a touch screen an empty place scrolls instead.
+    var holdsSomething: Bool {
+        if case .marquee = action { false } else { true }
+    }
+
+    /// Whether the press is on something that was already selected, or draws something new.
+    var holdsSelection: Bool {
+        if case .move = action { wasSelected } else { holdsSomething }
+    }
+
+    /// Whether the press would draw, but the layer is hidden or locked.
+    var isBlocked: Bool { if case .nothing = action { true } else { false } }
 }

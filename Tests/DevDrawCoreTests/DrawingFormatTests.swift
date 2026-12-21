@@ -33,15 +33,16 @@ struct DrawingFormatTests {
           "id": "one",
           "name": "First \"page\"",
           "paper": [612, 1008.5],
+          "layers": [{"id": "base", "name": "Base", "locked": true}, {"id": "top", "name": "Notes", "hidden": true, "print": false, "tint": "red"}],
           "grid": 10,
           "objects": [
-            {"id": "a", "type": "rectangle", "x": -10.25, "y": 0, "width": 100, "height": 50.5, "rotation": -15, "fill": "#E3F0FF80", "stroke": "none", "strokeWidth": 3, "dash": "dotted", "radius": 8, "font": "STIX Two Text", "fontSize": 18.5, "align": "right", "textColor": "#112233", "verticalAlign": "bottom", "padding": 0, "group": "g", "tags": ["x"], "text": [
+            {"id": "a", "type": "rectangle", "x": -10.25, "y": 0, "width": 100, "height": 50.5, "rotation": -15, "fill": "#E3F0FF80", "stroke": "none", "strokeWidth": 3, "dash": "dotted", "radius": 8, "font": "STIX Two Text", "fontSize": 18.5, "align": "right", "textColor": "#112233", "verticalAlign": "bottom", "padding": 0, "group": "g", "layer": "top", "tags": ["x"], "text": [
               "Let $\\frac{a}{b}$",
               "",
               "  - é 😀 \"quoted\""
             ]},
             {"id": "b", "type": "text", "x": 1, "y": 2, "width": 3, "height": 4, "fill": "#FFFFFF", "stroke": "#596678", "align": "center", "verticalAlign": "middle", "padding": 10, "text": "one line"},
-            {"id": "c", "type": "connector", "from": {"shape": "a", "at": [1, 0.3333], "note": true}, "to": {"point": [5, -6.75]}, "points": [[1, 2], [3.5, 4]], "route": "curved", "stroke": "#FF0000", "strokeWidth": 0, "dash": "dashed", "startArrow": "arrow", "endArrow": "none", "jumps": "gap", "font": "JetBrains Mono", "fontSize": 9, "align": "left", "textColor": "#00000080", "group": "g", "future": 1, "text": "label"},
+            {"id": "c", "type": "connector", "from": {"shape": "a", "at": [1, 0.3333], "note": true}, "to": {"point": [5, -6.75]}, "points": [[1, 2], [3.5, 4]], "route": "curved", "stroke": "#FF0000", "strokeWidth": 0, "dash": "dashed", "startArrow": "arrow", "endArrow": "none", "jumps": "gap", "font": "JetBrains Mono", "fontSize": 9, "align": "left", "textColor": "#00000080", "group": "g", "layer": "base", "future": 1, "text": "label"},
             {"id": "e", "type": "path", "x": 0, "y": 0, "width": 30, "height": 40, "points": [[0, 0], [0.3333, 1], [1, 0.5]], "closed": true, "smooth": true, "fill": "#FFFFFF"},
             {"id": "g", "type": "image", "x": 5, "y": 6, "width": 2, "height": 2, "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "fill": "#FFFFFF"},
             {"id": "d", "type": "connector", "from": {"shape": "a"}, "to": {"shape": "b"}}

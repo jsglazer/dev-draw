@@ -71,6 +71,32 @@ final class EditingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Select"].firstMatch.isSelected, "The polygon is closed")
         keepScreenshot("4c-polygon")
 
+        // A long press opens the menu of an object.
+        at(0.2, 0.6).press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Move to Layer"].firstMatch.waitForExistence(timeout: 5))
+        keepScreenshot("4c-menu")
+        at(0.6, 0.2).tap()
+        XCTAssertTrue(app.buttons["Move to Layer"].firstMatch.waitForNonExistence(timeout: 5))
+
+        app.buttons["Layers"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["New Layer"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["New Layer"].firstMatch.tap()
+        XCTAssertEqual(app.staticTexts["last-command"].firstMatch.label, "New Layer")
+        keepScreenshot("4c-layers")
+        app.buttons["Layers in a Separate Window"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Put Layers in the Sidebar"].firstMatch.waitForExistence(timeout: 5))
+        keepScreenshot("4c-layers-floating")
+        app.buttons["Close Layers"].firstMatch.tap()
+
+        app.buttons["Print"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Print"].waitForExistence(timeout: 5))
+        app.navigationBars["Print"].buttons["Print…"].tap()
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 15), "The print dialog of the system")
+        keepScreenshot("4c-print")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+
         app.buttons["Settings"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         app.collectionViews.firstMatch.swipeUp()

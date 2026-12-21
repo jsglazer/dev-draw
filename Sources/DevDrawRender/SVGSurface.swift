@@ -148,11 +148,12 @@ enum PNGFile {
     }
 
     /// - Parameter scale: pixels per point. It is stored in the file, so that other apps show the picture at its real size.
-    static func data(_ image: CGImage, scale: CGFloat) -> Data? {
+    static func data(_ image: CGImage, scale: CGFloat, isJPEG: Bool = false) -> Data? {
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
-        let properties = [kCGImagePropertyDPIWidth: 72 * scale, kCGImagePropertyDPIHeight: 72 * scale] as CFDictionary
-        CGImageDestinationAddImage(destination, image, properties)
+        guard let destination = CGImageDestinationCreateWithData(data, (isJPEG ? UTType.jpeg : .png).identifier as CFString, 1, nil) else { return nil }
+        var properties = [kCGImagePropertyDPIWidth: 72 * scale, kCGImagePropertyDPIHeight: 72 * scale]
+        if isJPEG { properties[kCGImageDestinationLossyCompressionQuality] = 0.92 }
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 }

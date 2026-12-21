@@ -28,6 +28,10 @@ public struct CanvasState: Sendable {
     public var corners: [DrawingPoint] = []
     /// Whether a new shape that starts on a corner of another one becomes part of it.
     public var merges = false
+    /// The layer that new objects go to. Nil for the lowest.
+    public var layer: String?
+    /// What new objects look like.
+    public var look = DrawingLook.standard
 
     public init(drawing: Drawing, pageID: String, selection: Set<String>, tool: CanvasTool, snap: SnapSettings, unit: Double, reach: Double) {
         self.drawing = drawing
@@ -40,6 +44,17 @@ public struct CanvasState: Sendable {
     }
 
     var page: Page { drawing.page(pageID) }
+
+    /// Nothing can be drawn on a hidden or locked layer.
+    var canDraw: Bool { (page.allLayers.first { $0.id == layer } ?? page.allLayers[0]).isEditable }
+
+    /// Adds a new object to the front of its layer, with the looks that new objects get.
+    func inserting(_ object: DrawingObject) -> EditCommand {
+        var object = object
+        object.layer = layer
+        look.apply(to: &object)
+        return .insert(object, page: pageID, index: .max)
+    }
 }
 
 public extension Drawing {

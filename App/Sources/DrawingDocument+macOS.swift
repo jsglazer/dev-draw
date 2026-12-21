@@ -8,6 +8,7 @@
     final class DrawingDocument: NSDocument, DocumentHost {
         private(set) var model: DocumentModel?
         private var watcher: DiskWatcher?
+        private(set) var layersWindow: LayersWindow?
 
         override static var autosavesInPlace: Bool { true }
 
@@ -56,6 +57,24 @@
 
         var drawingName: String { fileURL?.deletingPathExtension().lastPathComponent ?? displayName }
         var drawingURL: URL? { fileURL }
+
+        func layersPlaceDidChange() {
+            guard let model else { return }
+            if model.layersPlace == .floating {
+                let window = LayersWindow(model: model, document: self)
+                layersWindow = window
+                window.show(beside: windowControllers.first?.window)
+            } else {
+                let window = layersWindow
+                layersWindow = nil
+                window?.panel.close()
+            }
+        }
+
+        override func close() {
+            model?.layersPlace = .hidden
+            super.close()
+        }
 
         func sessionDidChange() {
             guard let model else { return }
@@ -148,8 +167,21 @@
             guard item.action == #selector(performCommand) else { return super.validateUserInterfaceItem(item) }
             let command = (item as? NSMenuItem)?.representedObject as? AppCommand
             // The menu shows which tool is in use.
-            if case let .tool(tool) = command { (item as? NSMenuItem)?.state = model?.tool == tool ? .on : .off }
+            if let command, let isOn = isOn(command) { (item as? NSMenuItem)?.state = isOn ? .on : .off }
             return command.flatMap { model?.canPerform($0) } ?? false
+        }
+
+        /// Nil for a command that is not something to switch on.
+        private func isOn(_ command: AppCommand) -> Bool? {
+            guard let model else { return nil }
+            return switch command {
+            case let .tool(tool): model.tool == tool
+            case .toggleGrid: model.preferences.usesGrid
+            case .showInspector: model.showsInspector
+            case .showLayers: model.layersPlace == .floating || (model.layersPlace == .sidebar && model.showsInspector)
+            case .floatLayers: model.layersPlace == .floating
+            default: nil
+            }
         }
     }
 #endif

@@ -38,6 +38,7 @@
             scroll.addSubview(content)
             addSubview(drawing)
             addSubview(scroll)
+            model.visibleRect = { [weak self] in self.flatMap { $0.window == nil ? nil : $0.convert($0.bounds, to: $0.content) } }
             model.isComposing = { [weak self] in self?.textView?.isComposing == true }
             model.insertIntoLabel = { [weak self] in self?.textView?.insert($0) == true }
             fitToPage()
@@ -100,7 +101,7 @@
         /// Where the touch that may become a drag began, and whether it was the pencil.
         private var touchStart = (point: CGPoint.zero, isPencil: false)
         /// The size of one point of the screen on the page.
-        private var unit: CGFloat { 1 / scroll.zoomScale }
+        var unit: CGFloat { 1 / scroll.zoomScale }
         /// How far beside a line or handle still counts. A pencil is as precise as a mouse.
         private var reach: Double { touchStart.isPencil ? 8 : 18 }
         private var modifiers: CanvasDrag.Modifiers { model.selectsSeveral ? .constrain : [] }
@@ -113,6 +114,7 @@
                 gesture.delegate = self
                 content.addGestureRecognizer(gesture)
             }
+            content.addInteraction(UIContextMenuInteraction(delegate: self))
             // One finger scrolls only where there is nothing to drag. Two always scroll.
             scroll.panGestureRecognizer.require(toFail: drag)
         }

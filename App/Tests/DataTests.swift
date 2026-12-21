@@ -12,6 +12,8 @@ private final class FakeHost: DocumentHost {
     var drawingURL: URL?
     func sessionDidChange() {}
     func saveNow() {}
+    func layersPlaceDidChange() {}
+    func printPDF(_: Data, _: PrintScale) {}
 }
 
 /// Linked data on real files in a temporary folder. Only the bookmarks are replaced, because the system gives them to files that a person picked.

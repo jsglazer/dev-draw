@@ -22,6 +22,7 @@ public enum DrawingWriter {
         fields.add("id", .string(page.id))
         if let name = page.name { fields.add("name", .string(name)) }
         if let paper = page.paper { fields.add("paper", value(of: DrawingPoint(x: paper.width, y: paper.height))) }
+        if !page.layers.isEmpty { fields.add("layers", .array(page.layers.map(value))) }
         fields.add(extra: page.extra)
         var out = "    {\n"
         for member in fields.members { out += "      " + member.compactText + ",\n" }
@@ -29,6 +30,17 @@ public enum DrawingWriter {
         out += "      \"objects\": [\n"
         out += page.objects.map(text).joined(separator: ",\n")
         return out + "\n      ]\n    }"
+    }
+
+    private static func value(of layer: DrawingLayer) -> JSONValue {
+        var fields = FieldWriter()
+        fields.add("id", .string(layer.id))
+        fields.add("name", .string(layer.name))
+        fields.addFlag("hidden", layer.isHidden)
+        fields.addFlag("locked", layer.isLocked)
+        if !layer.isPrinted { fields.add("print", .bool(false)) }
+        fields.add(extra: layer.extra)
+        return .object(fields.members)
     }
 
     /// One line for the object, and one more for each line of its text if it has several.
@@ -71,6 +83,7 @@ public enum DrawingWriter {
         fields.add("verticalAlign", shape.verticalAlignment, unless: standard.verticalAlignment)
         fields.add("padding", shape.padding, unless: standard.padding)
         if let group = shape.group { fields.add("group", .string(group)) }
+        if let layer = shape.layer { fields.add("layer", .string(layer)) }
         fields.add(extra: shape.extra.filter { shape.label.text.isEmpty || $0.key != "text" })
         return fields.members
     }
@@ -90,6 +103,7 @@ public enum DrawingWriter {
         fields.add("jumps", connector.jumps, unless: standard.jumps)
         add(connector.label.style, unless: standard.label.style, to: &fields)
         if let group = connector.group { fields.add("group", .string(group)) }
+        if let layer = connector.layer { fields.add("layer", .string(layer)) }
         fields.add(extra: connector.extra.filter { connector.label.text.isEmpty || $0.key != "text" })
         return fields.members
     }
