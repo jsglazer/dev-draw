@@ -51,6 +51,8 @@ final class DocumentModel {
     var selectsSeveral = false
     var showsExport = false
     var showsPrint = false
+    /// What the print sheet asked for. The print dialog of the system opens once the sheet has closed.
+    var printJob: (pdf: Data, scale: PrintScale)?
     /// The dialog for the looks of new objects.
     var showsLook = false
     /// Asks the data panel to open its file picker.

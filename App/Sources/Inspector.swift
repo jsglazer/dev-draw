@@ -116,7 +116,7 @@ struct Inspector: View {
                 guard case var .connector(connector) = object else { return }
                 connector.points = []
                 object = .connector(connector)
-            } } }
+            } }.help("Remove Bends") }
         }
     }
 

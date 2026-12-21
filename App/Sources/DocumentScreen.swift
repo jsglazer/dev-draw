@@ -75,7 +75,7 @@ struct DocumentScreen: View {
         .background(theme.color("bg"))
         .inspector(isPresented: $model.showsInspector) { InspectorPanel(model: model).inspectorColumnWidth(min: 240, ideal: 270, max: 340) }
         .sheet(isPresented: $model.showsExport) { ExportSheet(model: model) }
-        .sheet(isPresented: $model.showsPrint) { PrintSheet(model: model) }
+        .sheet(isPresented: $model.showsPrint, onDismiss: model.sendPrintJob) { PrintSheet(model: model) }
         .sheet(isPresented: $model.showsLook) { LookSheet(preferences: model.preferences) }
         #if os(iOS)
             // In a narrow window the inspector would leave little room for the page, or even cover it as a sheet.

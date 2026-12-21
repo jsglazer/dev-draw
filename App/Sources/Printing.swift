@@ -64,9 +64,8 @@ struct PrintSheet: View {
 
     private func printDrawing() {
         do {
-            let pdf = try model.printout(area)
+            model.printJob = try (model.printout(area), scale)
             dismiss()
-            model.host?.printPDF(pdf, scale)
         } catch { problem = error.localizedDescription }
     }
 }
@@ -77,6 +76,12 @@ extension DocumentModel {
         var options = ExportOptions(isTransparent: true)
         options.area = choice.area(in: self)
         return try DrawingExporter.data(for: page, variables, as: .pdf, options)
+    }
+
+    func sendPrintJob() {
+        guard let job = printJob else { return }
+        printJob = nil
+        host?.printPDF(job.pdf, job.scale)
     }
 }
 
@@ -115,11 +120,7 @@ extension DocumentModel {
             let controller = UIPrintInteractionController.shared
             controller.printInfo = info
             controller.printingItem = data
-            Task {
-                // The sheet that asked for this has to be gone before the next one comes.
-                try? await Task.sleep(for: .milliseconds(600))
-                controller.present(animated: true)
-            }
+            controller.present(animated: true)
         }
     }
 #endif

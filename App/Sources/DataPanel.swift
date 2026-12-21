@@ -87,7 +87,8 @@ struct DataPanel: View {
             }
             ForEach(data.links, content: fileRow)
             if canEdit {
-                Button("Link File…", systemImage: "link.badge.plus") { pick(.newLink) }.disabled(model.host?.drawingURL == nil)
+                Button("Link File…", systemImage: "link.badge.plus") { pick(.newLink) }
+                    .disabled(model.host?.drawingURL == nil).help(AppCommand.linkData.help)
                 if model.host?.drawingURL == nil {
                     Text("Save the drawing first. Links are stored relative to its folder.").font(.callout).foregroundStyle(theme.color("muted"))
                 }
@@ -96,7 +97,7 @@ struct DataPanel: View {
                 Button { model.perform(.reloadData) } label: {
                     Label { Text(data.isReading ? "Reading…" : "Reload Data") } icon: { Image(systemName: "arrow.clockwise") }
                 }
-                .disabled(data.isReading)
+                .disabled(data.isReading).help(AppCommand.reloadData.help)
             }
             if let problem { warning(problem, "error") }
         }
@@ -166,6 +167,7 @@ struct DataPanel: View {
             }
             if canEdit, data.links.contains(where: { !$0.path.isEmpty }) {
                 Button("New Query…", systemImage: "line.3.horizontal.decrease.circle") { sheet = .query(alias: data.links[0].alias, nil) }
+                    .help("New Query")
             }
         }
     }
@@ -219,7 +221,7 @@ struct DataPanel: View {
                         .help("Remove access to \(item.name)")
                 }
             }
-            Button("Allow a Folder…", systemImage: "folder.badge.plus") { pick(.folder) }
+            Button("Allow a Folder…", systemImage: "folder.badge.plus") { pick(.folder) }.help("Allow a Folder")
         } header: { Text("Access on this device") } footer: {
             Text("DevDraw reads a linked file only if you have chosen it or a folder that holds it on this device.")
                 .font(.callout).foregroundStyle(theme.color("muted"))

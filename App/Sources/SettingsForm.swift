@@ -47,7 +47,7 @@ private struct FontSection: View {
             #else
                 ForEach(library.added, id: \.self) { Text($0.rawValue) }
                     .onDelete { rows in attempt { for row in rows.map({ library.added[$0] }) { try library.remove(row) } } }
-                Button("Add Font Files…") { picks = true }
+                Button("Add Font Files…") { picks = true }.help("Add Font Files")
                     .fileImporter(isPresented: $picks, allowedContentTypes: [.font], allowsMultipleSelection: true) { result in
                         attempt {
                             let refused = try library.add(result.get())
@@ -99,12 +99,12 @@ private struct ShortcutSection: View {
             ForEach(shortcuts.file.problems, id: \.self) { problem in
                 Label { Text(problem) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(theme.color("warning")) }
             }
-            Button("Edit Shortcuts File…") { editsFile = true }
+            Button("Edit Shortcuts File…") { editsFile = true }.help("Edit Shortcuts File")
             #if os(macOS)
                 Button("Show in Finder") {
                     if !FileManager.default.fileExists(atPath: shortcuts.url.path) { try? shortcuts.save(shortcuts.standardText) }
                     NSWorkspace.shared.activateFileViewerSelecting([shortcuts.url])
-                }
+                }.help("Show in Finder")
             #endif
             DisclosureGroup("Single keys, when nothing is selected") {
                 ForEach(AppCommand.plainKeys, id: \.key) { key, command in LabeledContent(command.entry?.title ?? "", value: key.uppercased()) }

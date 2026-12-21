@@ -54,8 +54,11 @@ final class EditingUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].waitForExistence(timeout: 15), "The file picker")
         keepScreenshot("3c-picker")
         app.buttons["Cancel"].firstMatch.tap()
+        // A tap goes nowhere while the picker is still closing.
+        let undo = app.buttons["Undo"].firstMatch
+        wait(for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: undo)], timeout: 10)
 
-        app.buttons["Undo"].firstMatch.tap()
+        undo.tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
         app.buttons["Redo"].firstMatch.tap()
         XCTAssertFalse(app.buttons["Redo"].firstMatch.isEnabled)

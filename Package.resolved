@@ -1,6 +1,15 @@
 {
-  "originHash" : "c7be1370d0c1d43f81a54aab73267506c7c87f7236d3a7ddeaba732a24419180",
+  "originHash" : "9f0594f3e4dd10ad1d5a822c1b81f2834c0cb30e5357fe4f53757e6bed26d97d",
   "pins" : [
+    {
+      "identity" : "devstyle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/jsglazer/devstyle",
+      "state" : {
+        "revision" : "7b077cd5797f01b6376e1c3475e46262cf229617",
+        "version" : "1.0.6"
+      }
+    },
     {
       "identity" : "swatex",
       "kind" : "remoteSourceControl",
