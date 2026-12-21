@@ -39,6 +39,26 @@ extension DocumentModel {
         pickLayer(id)
     }
 
+    /// Makes a layer in front of the active one and moves the selection there, as one undo step.
+    func moveSelectionToNewLayer(named name: String) {
+        let (commands, id) = page.addingLayer(above: activeLayer.id), name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var all = commands
+        func add(_ next: (Page) -> [EditCommand]) { if let page = session.drawing.applying(all).pages.first { all += next(page) } }
+        if !name.isEmpty { add { $0.changingLayers([id]) { $0.name = name } } }
+        add { $0.moving(selection, toLayer: id) }
+        change("Move to New Layer", all)
+        pickLayer(id)
+    }
+
+    /// The name that a new layer would get by itself.
+    var nextLayerName: String {
+        let (commands, id) = page.addingLayer(above: nil)
+        return session.drawing.applying(commands).pages.first?.allLayers.first { $0.id == id }?.name ?? ""
+    }
+
+    /// The layers with anything that is selected.
+    var layersOfSelection: Set<String> { Set(page.objects.filter { selection.contains($0.id) }.map { page.layer(of: $0).id }) }
+
     /// An empty name changes nothing.
     func renameLayer(_ id: String, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)

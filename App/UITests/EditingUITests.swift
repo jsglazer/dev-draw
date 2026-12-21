@@ -91,6 +91,11 @@ final class EditingUITests: XCTestCase {
         keepScreenshot("4c-layers-floating")
         app.buttons["Close Layers"].firstMatch.tap()
 
+        app.buttons["Library"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Choose Folder…"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["object-type"].firstMatch.exists && app.staticTexts["object-layer"].firstMatch.exists)
+        keepScreenshot("4c-library")
+
         app.buttons["Print"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Print"].waitForExistence(timeout: 5))
         app.navigationBars["Print"].buttons["Print…"].tap()

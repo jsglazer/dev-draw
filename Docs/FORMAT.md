@@ -125,6 +125,7 @@ A shape of type `path` has these fields as well:
 | `points` | required | 2 to 5000 corners as fractions of the frame: `[0, 0]` is its top left and `[1, 1]` its bottom right. So the path follows when you change `x`, `y`, `width` or `height` |
 | `closed` | `false` | `true` joins the last corner to the first |
 | `smooth` | `false` | `true` draws a curve through the points |
+| `mergedFrom` | none | Written by DevDraw's Merge: the shapes this path was made of, as in `objects`, followed by the connectors they had. The first is the one whose ID and looks the path has. Unmerge uses it to bring them back. Leave it as it is, or remove it to make the merge final |
 
 ```
 {"id": "roof", "type": "path", "x": 40, "y": 40, "width": 80, "height": 60, "points": [[0, 1], [0.5, 0], [1, 1]], "closed": true}
@@ -139,6 +140,24 @@ A shape of type `image` also has an `image` field, which is required: a PNG, JPE
 ```
 
 The picture is in the file, so a drawing with pictures needs nothing else to open on another device. Each picture is on one long line.
+
+A picture can have texts at fixed spots, with placeholders that show values from a data file (see Variables):
+
+| Field | Default | Meaning |
+|---|---|---|
+| `fields` | none | A list of at most 100 texts, see below |
+| `fieldValues` | none | The variable of each placeholder, without percent signs: `{"ip": "inv.nas01_ip"}`. A placeholder without one is shown as it is written |
+
+Each text in `fields` has these fields. They use the `font` of the shape:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `text` | required | One line such as `"IP: {{ip}}"`. Names in double curly brackets are placeholders, and everything else is literal, without Markdown |
+| `at` | required | Where the baseline starts, has its middle or ends, depending on `align`: `[0, 0]` is the top left of the picture and `[1, 1]` its bottom right |
+| `size` | `0.1` | Font size as a fraction of the shape's height, from 0.005 to 1 |
+| `align` | `"center"` | `"left"`, `"center"` or `"right"` |
+| `color` | `"#000000"` | Colour of the text |
+| `bold` | `false` | `true` makes it bold |
 
 ## Connectors
 

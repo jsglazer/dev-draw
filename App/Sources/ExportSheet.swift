@@ -11,12 +11,23 @@ struct ExportSheet: View {
     let model: DocumentModel
     @AppStorage("exportFormat") private var format = ExportFormat.png
     @AppStorage("exportIsTransparent") private var isTransparent = false
-    @AppStorage("exportArea") private var area = AreaChoice.extents
+    @AppStorage("exportArea") private var lastArea = AreaChoice.extents
+    /// Set when the export was asked for from the menu of an object. It does not change what the next export starts with.
+    @State private var ownArea: AreaChoice?
     @AppStorage("exportScale") private var scale = 2
     @State private var problem: String?
     #if os(iOS)
         @State private var shared: SharedFile?
     #endif
+
+    init(model: DocumentModel) {
+        self.model = model
+        _ownArea = State(initialValue: model.exportsSelection ? .selection : nil)
+    }
+
+    private var area: Binding<AreaChoice> {
+        Binding { ownArea ?? lastArea } set: { if ownArea == nil { lastArea = $0 } else { ownArea = $0 } }
+    }
 
     var body: some View {
         #if os(macOS)
@@ -48,7 +59,7 @@ struct ExportSheet: View {
     private var form: some View {
         Form {
             Picker("Format", selection: $format) { ForEach(ExportFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) } }.pickerStyle(.segmented)
-            AreaRows(model: model, choice: $area)
+            AreaRows(model: model, choice: area)
             if format.isPicture { Picker("Size", selection: $scale) { ForEach([1, 2, 3, 4], id: \.self) { Text("\($0)×").tag($0) } } }
             if format != .jpeg { Toggle("Transparent background", isOn: $isTransparent) }
             if let problem { Text(problem).foregroundStyle(theme.color("error")) }
@@ -59,7 +70,7 @@ struct ExportSheet: View {
     private func export() {
         do {
             var options = ExportOptions(isTransparent: isTransparent, scale: Double(scale))
-            options.area = area.area(in: model)
+            options.area = area.wrappedValue.area(in: model)
             let data = try DrawingExporter.data(for: model.page, model.variables, as: format, options)
             let name = (model.host?.drawingName ?? "Drawing") + "." + format.fileExtension
             problem = nil

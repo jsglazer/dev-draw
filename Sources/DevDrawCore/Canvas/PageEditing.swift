@@ -251,6 +251,9 @@ struct FreshNames {
         lowest[stem] = number + 1
         return "\(stem)-\(number)"
     }
+
+    /// The name itself if nothing has it, or else a new one.
+    mutating func take(_ name: String, ifUsed stem: String) -> String { used.insert(name).inserted ? name : take(stem) }
 }
 
 public extension Drawing {
@@ -303,7 +306,7 @@ public extension Drawing {
     }
 }
 
-private extension DrawingObject {
+extension DrawingObject {
     /// What the ID of a copy starts with.
     var stem: String {
         switch self {
@@ -313,17 +316,18 @@ private extension DrawingObject {
     }
 }
 
-private extension DrawingShape {
+extension DrawingShape {
     func copy(id: String) -> DrawingShape {
         var copy = DrawingShape(id: id, kind: kind, x: x, y: y, width: width, height: height)
         (copy.rotation, copy.points, copy.isClosed, copy.isSmooth) = (rotation, points, isClosed, isSmooth)
         (copy.fill, copy.stroke, copy.radius, copy.label, copy.image) = (fill, stroke, radius, label, image)
         (copy.verticalAlignment, copy.padding, copy.extra) = (verticalAlignment, padding, extra)
+        (copy.fields, copy.fieldValues, copy.mergedFrom) = (fields, fieldValues, mergedFrom)
         return copy
     }
 }
 
-private extension Connector {
+extension Connector {
     func copy(id: String) -> Connector {
         var copy = Connector(id: id, from: from, to: to)
         (copy.points, copy.routing, copy.stroke) = (points, routing, stroke)

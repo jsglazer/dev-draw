@@ -15,14 +15,21 @@ enum ObjectAction: Hashable {
     case copy, cut, paste, duplicate, delete, selectAll
     case copyFormat, pasteFormat
     case group, ungroup
+    case merge, unmerge
+    case exportSelection
+    /// Puts a picture into the image library.
+    case saveToLibrary
     case layer(Page.Layer)
     case moveToLayer(String)
+    /// Asks for a name, makes the layer and moves the selection there.
+    case moveToNewLayer
     case align(Page.Alignment)
     case distributeHorizontally, distributeVertically
 
     static let editing: [ObjectAction] = [.cut, .copy, .paste, .duplicate, .delete, .selectAll]
     static let format: [ObjectAction] = [.copyFormat, .pasteFormat]
-    static let grouping: [ObjectAction] = [.group, .ungroup]
+    static let grouping: [ObjectAction] = [.group, .ungroup, .merge, .unmerge]
+    static let output: [ObjectAction] = [.exportSelection, .saveToLibrary]
     static let order: [ObjectAction] = Page.Layer.allCases.map(ObjectAction.layer)
     static let alignment: [ObjectAction] = Page.Alignment.allCases.map(ObjectAction.align) + [.distributeHorizontally, .distributeVertically]
 
@@ -38,7 +45,12 @@ enum ObjectAction: Hashable {
         case .pasteFormat: "Paste Format"
         case .group: "Group"
         case .ungroup: "Ungroup"
+        case .merge: "Merge"
+        case .unmerge: "Unmerge"
+        case .exportSelection: "Export…"
+        case .saveToLibrary: "Save to Image Library"
         case .moveToLayer: "Move to Layer"
+        case .moveToNewLayer: "New Layer…"
         case .layer(.front): "Bring to Front"
         case .layer(.forward): "Bring Forward"
         case .layer(.backward): "Send Backward"
@@ -66,7 +78,12 @@ enum ObjectAction: Hashable {
         case .pasteFormat: "paintbrush.fill"
         case .group: "square.on.square.squareshape.controlhandles"
         case .ungroup: "squareshape.split.2x2"
+        case .merge: "square.on.square.dashed"
+        case .unmerge: "square.dashed"
+        case .exportSelection: "square.and.arrow.up"
+        case .saveToLibrary: "photo.badge.plus"
         case .moveToLayer: "square.3.layers.3d"
+        case .moveToNewLayer: "plus.square.on.square"
         case .layer(.front): "square.3.layers.3d.top.filled"
         case .layer(.forward): "square.2.layers.3d.top.filled"
         case .layer(.backward): "square.2.layers.3d.bottom.filled"
@@ -154,21 +171,31 @@ enum SystemClipboard {
 extension DocumentModel {
     func canPerform(_ action: ObjectAction) -> Bool {
         switch action {
-        case .copy, .cut, .duplicate, .delete, .layer, .copyFormat: !selection.isEmpty
+        case .copy, .cut, .duplicate, .delete, .layer, .copyFormat, .exportSelection, .moveToNewLayer: !selection.isEmpty
         case .pasteFormat: !selection.isEmpty && preferences.copiedFormat != nil
         case .paste: SystemClipboard.hasText || SystemClipboard.hasPicture
         case .selectAll: !page.editable.isEmpty
+        case .saveToLibrary: selectedPicture != nil && ImageLibrary.shared.isReady
+        default: canArrange(action)
+        }
+    }
+
+    private func canArrange(_ action: ObjectAction) -> Bool {
+        switch action {
         case let .moveToLayer(id): !page.moving(selection, toLayer: id).isEmpty
         case .group: selection.count > 1
+        case .merge: page.canMerge(selection)
+        case .unmerge: page.canUnmerge(selection)
         case .ungroup: page.objects.contains { selection.contains($0.id) && $0.group != nil }
         case .align: page.unitCount(selection) > 1
         case .distributeHorizontally, .distributeVertically: page.unitCount(selection) > 2
+        default: false
         }
     }
 
     func perform(_ action: ObjectAction) {
         endEditing()
-        note(action.title)
+        note(action.title.replacing("…", with: ""))
         switch action {
         case .copy: copySelection()
         case .cut:
@@ -181,9 +208,43 @@ extension DocumentModel {
             tool = .select
             select(Set(page.editable.map(\.id)))
         case .copyFormat: preferences.copiedFormat = page.objects.last { selection.contains($0.id) }.map(ObjectFormat.init)
-        case .pasteFormat: if let format = preferences.copiedFormat { perform(page.changing(selection, format.apply)) }
-        default: perform(arranging(action))
+        default: if !performSpecial(action) { perform(arranging(action)) }
         }
+    }
+
+    /// The actions that are more than a change of the selected objects.
+    private func performSpecial(_ action: ObjectAction) -> Bool {
+        switch action {
+        case .pasteFormat: if let format = preferences.copiedFormat { perform(page.changing(selection, format.apply)) }
+        case .merge: mergeSelection()
+        case .unmerge: unmergeSelection()
+        case .exportSelection: (exportsSelection, showsExport) = (true, true)
+        case .saveToLibrary: saveToLibrary()
+        case .moveToNewLayer: namesNewLayer = true
+        default: return false
+        }
+        return true
+    }
+
+    private func unmergeSelection() {
+        let (commands, ids) = session.drawing.unmerging(selection, on: page), others = selection
+        perform(commands)
+        select(others.union(ids).intersection(page.editable.map(\.id)))
+    }
+
+    private func mergeSelection() {
+        guard let (commands, id) = page.merging(selection) else {
+            note("Not merged: the shapes must all touch or overlap, without a hole between them.")
+            return beep()
+        }
+        perform(commands)
+        select([id])
+    }
+
+    /// The picture that is selected, if it is the only thing that is.
+    var selectedPicture: DrawingShape? {
+        guard selection.count == 1, let shape = selection.first.flatMap(shape), shape.image != nil else { return nil }
+        return shape
     }
 
     private func arranging(_ action: ObjectAction) -> [EditCommand] {
@@ -260,16 +321,18 @@ extension DocumentModel {
     }
 
     /// Keeps the objects where they are to each other, with their middle in the middle of what is on screen.
-    private func addCentered(_ objects: [DrawingObject]) {
+    /// - Parameter middle: where their middle goes instead.
+    func addCentered(_ objects: [DrawingObject], at middle: CGPoint? = nil) {
+        let middle = middle ?? visibleCenter
         let corners: [DrawingPoint] = objects.flatMap { object -> [DrawingPoint] in
             if case let .shape(shape) = object { shape.frame.corners } else { [] }
         }
         guard let first = corners.first else { return add(objects, x: 0, y: 0) }
         let box = corners.reduce(CGRect(x: first.x, y: first.y, width: 0, height: 0)) { $0.union(CGRect(x: $1.x, y: $1.y, width: 0, height: 0)) }
-        add(objects, x: (visibleCenter.x - box.midX).rounded(), y: (visibleCenter.y - box.midY).rounded())
+        add(objects, x: (middle.x - box.midX).rounded(), y: (middle.y - box.midY).rounded())
     }
 
-    private func beep() {
+    func beep() {
         #if os(macOS)
             NSSound.beep()
         #endif

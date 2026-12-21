@@ -199,6 +199,21 @@
           "pattern": "^data:image/(png|jpeg|jpg|gif)(;base64)?,",
           "maxLength": 16777300
         },
+        "fields": {
+          "description": "Only for an image: texts at fixed spots on it, with placeholders such as {{ip}}.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "maxItems": 100
+        },
+        "fieldValues": {
+          "description": "Only for an image: the variable that each placeholder stands for, such as {\"ip\": \"inv.nas01_ip\"}.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "closed": {
           "description": "Only for a path: joins the last corner to the first.",
           "type": "boolean",
@@ -208,6 +223,14 @@
           "description": "Only for a path: draws a curve through the points.",
           "type": "boolean",
           "default": false
+        },
+        "mergedFrom": {
+          "description": "Only for a path that was merged from other shapes: these shapes, as in \"objects\", and the connectors they had. The first is the one whose ID and looks the path has. DevDraw writes this so that the shapes can be taken apart again.",
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "minItems": 2
         },
         "fill": {
           "description": "Colour of the inside, or \"none\".",
@@ -354,6 +377,54 @@
       "properties": {
         "fill": {
           "default": "none"
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": [
+        "text",
+        "at"
+      ],
+      "properties": {
+        "text": {
+          "description": "One line of literal text with placeholders in double curly brackets.",
+          "type": "string",
+          "minLength": 1
+        },
+        "at": {
+          "description": "Where the baseline starts, has its middle or ends, depending on align: from [0, 0] at the top left of the picture to [1, 1] at the bottom right.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "size": {
+          "description": "Font size as a fraction of the height of the shape.",
+          "type": "number",
+          "minimum": 0.005,
+          "maximum": 1,
+          "default": 0.1
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "default": "center"
+        },
+        "color": {
+          "$ref": "#/$defs/color",
+          "default": "#000000"
+        },
+        "bold": {
+          "type": "boolean",
+          "default": false
         }
       }
     },

@@ -356,7 +356,8 @@
             #expect(model.selection == ["empty"])
             #expect(menu.items.contains { $0.title == "Group" } && menu.items.contains { $0.title == "Ungroup" })
             let layers = try #require(menu.items.first { $0.title == "Move to Layer" }?.submenu)
-            #expect(layers.items.map(\.title) == ["Notes", "Layer 1"] && layers.items.map(\.state) == [.off, .on])
+            #expect(layers.items.map(\.title) == ["Notes", "Layer 1", "", "New Layer…"] && layers.items.prefix(2).map(\.state) == [.off, .on])
+            #expect(["Merge", "Unmerge", "Export…"].allSatisfy { title in menu.items.contains { $0.title == title } })
         }
 
         @Test func returnEndsAnOpenPolygon() throws {

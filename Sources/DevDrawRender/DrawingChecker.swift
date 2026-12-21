@@ -14,6 +14,8 @@ public enum DrawingChecker {
                 case .connector: DrawingRenderer.connectorLabelWidth
                 }
                 issues += self.issues(in: object.label, variables, width: width, of: object.id)
+                guard case let .shape(shape) = object else { continue }
+                for field in shape.fields { issues += self.issues(in: shape.label(for: field), variables, width: DrawingRenderer.fieldWidth, of: object.id) }
             }
         }
         return issues

@@ -10,7 +10,8 @@ enum AppCommand: Hashable {
     case tool(CanvasTool)
     case zoomIn, zoomOut, actualSize
     case showInspector, showData, reloadData, linkData
-    case showLayers, floatLayers
+    case showLayers, floatLayers, newLayer
+    case showLibrary
     case export, print
     case toggleGrid, look
     /// Goes through the shapes, the polygon and the freehand line.
@@ -32,6 +33,8 @@ enum AppCommand: Hashable {
         Entry(command: .object(.pasteFormat), id: "pasteFormat", title: ObjectAction.pasteFormat.title, standard: KeyShortcut("v", [.command, .option])),
         Entry(command: .object(.group), id: "group", title: ObjectAction.group.title, standard: KeyShortcut("g")),
         Entry(command: .object(.ungroup), id: "ungroup", title: ObjectAction.ungroup.title, standard: KeyShortcut("g", [.command, .shift])),
+        Entry(command: .object(.merge), id: "merge", title: ObjectAction.merge.title),
+        Entry(command: .object(.unmerge), id: "unmerge", title: ObjectAction.unmerge.title),
         Entry(command: .object(.layer(.front)), id: "bringToFront", title: "Bring to Front", standard: KeyShortcut("]", [.command, .shift])),
         Entry(command: .object(.layer(.forward)), id: "bringForward", title: "Bring Forward", standard: KeyShortcut("]")),
         Entry(command: .object(.layer(.backward)), id: "sendBackward", title: "Send Backward", standard: KeyShortcut("[")),
@@ -68,6 +71,8 @@ enum AppCommand: Hashable {
         Entry(command: .showData, id: "linkedData", title: "Linked Data", standard: KeyShortcut("l", [.command, .option])),
         Entry(command: .showLayers, id: "layers", title: "Layers"),
         Entry(command: .floatLayers, id: "layersWindow", title: "Layers in a Separate Window"),
+        Entry(command: .newLayer, id: "newLayer", title: "New Layer"),
+        Entry(command: .showLibrary, id: "imageLibrary", title: "Image Library"),
         Entry(command: .linkData, id: "linkData", title: "Link Data File…"),
         Entry(command: .reloadData, id: "reloadData", title: "Reload Data", standard: KeyShortcut("r")),
     ]
@@ -77,7 +82,7 @@ enum AppCommand: Hashable {
     /// Single keys, which count while nothing is selected. With a shape selected, they write into it.
     static let plainKeys: [(key: String, command: AppCommand)] = [
         ("s", .tool(.select)), ("n", .tool(.nodes)), ("g", .toggleGrid), ("l", .tool(.line)), ("d", .nextShape), ("c", .look), ("f", .linkData),
-        ("r", .reloadData), ("e", .export), ("p", .print),
+        ("r", .reloadData), ("e", .export), ("p", .print), ("t", .tool(.shape(.text))), ("a", .tool(.arrow)),
     ]
 
     /// What `nextShape` goes through.
@@ -160,7 +165,8 @@ extension DocumentModel {
 
     func perform(_ command: AppCommand) {
         guard canPerform(command) else { return }
-        if let title = command.entry?.title { note(title.replacing("…", with: "")) }
+        // These two say more exactly what they did.
+        if command != .toggleGrid, command != .nextShape, let title = command.entry?.title { note(title.replacing("…", with: "")) }
         switch command {
         case let .object(action): perform(action)
         case let .tool(tool):
@@ -198,6 +204,8 @@ extension DocumentModel {
         case .showData: showData()
         case .showLayers: toggleLayersPanel()
         case .floatLayers: toggleLayersWindow()
+        case .newLayer: addLayer()
+        case .showLibrary: showPanel(.library)
         default: showDialog(command)
         }
     }
@@ -224,8 +232,10 @@ extension DocumentModel {
         }
     }
 
-    private func showData() {
-        inspectorTab = .data
+    private func showData() { showPanel(.data) }
+
+    private func showPanel(_ tab: InspectorTab) {
+        inspectorTab = tab
         showsInspector = true
     }
 }

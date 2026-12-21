@@ -28,7 +28,8 @@ struct ToolStrip: View {
                 tool(.freeform, "scribble")
                 divider
                 Menu {
-                    ForEach([ObjectAction.editing, ObjectAction.format, ObjectAction.grouping, ObjectAction.order, ObjectAction.alignment],
+                    ForEach([ObjectAction.editing, ObjectAction.format, ObjectAction.grouping, ObjectAction.order, ObjectAction.alignment,
+                             ObjectAction.output],
                             id: \.self)
                     { actions in
                         Section { ForEach(actions, id: \.self, content: item) }
@@ -82,6 +83,8 @@ struct ToolStrip: View {
                 Button { model.perform(.moveToLayer(layer.id)) } label: { if isOn { Label(layer.name, systemImage: "checkmark") } else { Text(layer.name) } }
                     .disabled(!model.canPerform(.moveToLayer(layer.id)))
             }
+            Divider()
+            item(.moveToNewLayer)
         }
     }
 

@@ -111,6 +111,10 @@ public enum PictureImport {
     /// The longest side of a pasted picture, in points. Larger ones are shown smaller, and keep all their pixels.
     public static let maxSide = 600.0
 
+    /// The first frame of a picture as a PNG.
+    @MainActor
+    public static func png(of image: ShapeImage) -> Data? { PictureCache.shared.picture(of: image).flatMap { PNGFile.data($0, scale: 1) } }
+
     /// PNG, JPEG and GIF are kept as they are. Anything else that the system can read, such as TIFF or HEIC, becomes a PNG.
     /// - Returns: the picture and its size in points, from its pixels and resolution.
     public static func picture(from data: Data) -> (image: ShapeImage, width: Double, height: Double)? {

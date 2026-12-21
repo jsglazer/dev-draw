@@ -138,6 +138,11 @@ extension Drawing {
 
 /// Objects are rounded and checked here, so the drawing in memory is always exactly what its file would say.
 private extension DrawingObject {
+    /// Connectors in a merged shape come from the page, so they have been checked.
+    func validatedPart(on page: Page) throws(EditError) -> DrawingObject {
+        if case .shape = self { try validated(on: page) } else { self }
+    }
+
     func validated(on page: Page) throws(EditError) -> DrawingObject {
         switch self {
         case var .shape(shape):
@@ -148,13 +153,16 @@ private extension DrawingObject {
             shape.rotation = try check(shape.rotation, in: DrawingLimits.rotation)
             shape.radius = try check(shape.radius, in: DrawingLimits.distance)
             shape.padding = try check(shape.padding, in: DrawingLimits.distance)
-            guard shape.kind == .path ? 2 ... DrawingLimits.maxPoints ~= shape.points.count : shape.points.isEmpty else { throw .valueOutOfRange(id) }
-            guard (shape.kind == .image) == (shape.image != nil) else { throw .valueOutOfRange(id) }
+            guard shape.kind == .path ? 2 ... DrawingLimits.maxPoints ~= shape.points.count : shape.points.isEmpty,
+                  (shape.kind == .image) == (shape.image != nil) else { throw .valueOutOfRange(id) }
             for index in shape.points.indices { shape.points[index] = try check(shape.points[index], in: DrawingLimits.fraction, digits: Precision.fractions) }
             shape.stroke.width = try check(shape.stroke.width, in: DrawingLimits.strokeWidth)
             shape.fill = shape.fill?.roundedToBytes
             shape.stroke.color = shape.stroke.color?.roundedToBytes
             shape.label = try check(shape.label)
+            guard shape.fields.count <= DrawingLimits.maxFields, shape.fields.isEmpty || shape.kind == .image else { throw .valueOutOfRange(id) }
+            shape.fields = shape.fields.map(\.rounded)
+            shape.mergedFrom = try shape.mergedFrom.map { part throws(EditError) in try part.validatedPart(on: page) }
             return .shape(shape)
         case var .connector(connector):
             let shapes = page.shapeIDs
@@ -198,6 +206,12 @@ private extension DrawingObject {
         label.style.size = try check(label.style.size, in: DrawingLimits.fontSize)
         label.style.color = label.style.color.roundedToBytes
         return label
+    }
+}
+
+private extension ImageField {
+    var rounded: ImageField {
+        ImageField(text: DataText.singleLine(text), place: place, size: size, alignment: alignment, color: color.roundedToBytes, isBold: isBold)
     }
 }
 

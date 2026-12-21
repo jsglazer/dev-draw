@@ -108,11 +108,15 @@ public final class DrawingRenderer {
         if let color = shape.stroke.color, shape.stroke.width > 0 { surface.stroke(outline, color, shape.stroke) }
         var geometry = editing?.geometry
         var isOutdated = false
+        for (layout, origin) in fieldLayouts(of: shape) {
+            surface.draw(layout, at: origin)
+            isOutdated = isOutdated || self.isOutdated(layout)
+        }
         if editing == nil, let layout = layout(for: shape.label, width: shape.textWidth) {
             let origin = shape.textOrigin(height: layout.geometry.height)
             surface.draw(layout, at: CGPoint(x: origin.x, y: origin.y))
             geometry = layout.geometry
-            isOutdated = self.isOutdated(layout)
+            isOutdated = isOutdated || self.isOutdated(layout)
         }
         guard showsWarnings else { return }
         let hasWideEquation = geometry?.overflowingEquations.isEmpty == false
@@ -229,6 +233,9 @@ public final class DrawingRenderer {
                     let origin = shape.textOrigin(height: geometry.height)
                     content = content.union(ink.offsetBy(dx: origin.x, dy: origin.y))
                 }
+                for (layout, origin) in fieldLayouts(of: shape) {
+                    if let ink = layout.geometry.inkBox { content = content.union(ink.offsetBy(dx: origin.x, dy: origin.y)) }
+                }
                 let center = DrawingPoint(x: shape.x + shape.width / 2, y: shape.y + shape.height / 2)
                 for corner in [(content.minX, content.minY), (content.maxX, content.minY), (content.maxX, content.maxY), (content.minX, content.maxY)] {
                     let point = DrawingPoint(x: corner.0, y: corner.1).turned(by: shape.rotation, about: center)
@@ -249,6 +256,23 @@ public final class DrawingRenderer {
     }
 
     // MARK: Layout
+
+    /// Texts on a picture stay on one line, however long a value is.
+    nonisolated static let fieldWidth: CGFloat = 10000
+
+    /// The texts on a picture, and the top left corner of each before the shape is turned.
+    private func fieldLayouts(of shape: DrawingShape) -> [(layout: LabelLayout, origin: CGPoint)] {
+        shape.fields.compactMap { field in
+            guard let layout = layout(for: shape.label(for: field), width: Self.fieldWidth), let ink = layout.geometry.inkBox,
+                  let line = layout.geometry.lines.first else { return nil }
+            let anchor = switch field.alignment {
+            case .left: ink.minX
+            case .center: ink.midX
+            case .right: ink.maxX
+            }
+            return (layout, CGPoint(x: shape.x + field.place.x * shape.width - anchor, y: shape.y + field.place.y * shape.height - line.baseline))
+        }
+    }
 
     /// Nil if there is no text.
     private func layout(for label: ObjectLabel, width: CGFloat) -> LabelLayout? {

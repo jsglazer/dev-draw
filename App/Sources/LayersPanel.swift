@@ -80,8 +80,11 @@ struct LayersPanel: View {
 
     // MARK: Rows
 
+    /// While objects are selected, the layers they are on are filled in, and the layers picked in the list have an outline.
     private func row(_ layer: DrawingLayer) -> some View {
         let isActive = layer.id == model.activeLayer.id, isPicked = model.selectedLayers.contains(layer.id)
+        let used = model.layersOfSelection, isFilled = used.isEmpty ? isPicked : used.contains(layer.id)
+        let count = model.page.objects(onLayers: [layer.id]).count, counted = count == 1 ? "1 object" : "\(count) objects"
         return HStack(spacing: 2) {
             toggle(layer, \.isHidden, layer.isHidden ? "Show Layer" : "Hide Layer", layer.isHidden ? "eye.slash" : "eye", isDim: layer.isHidden)
             toggle(layer, \.isLocked, layer.isLocked ? "Unlock Layer" : "Lock Layer", layer.isLocked ? "lock.fill" : "lock.open", isDim: !layer.isLocked)
@@ -99,13 +102,17 @@ struct LayersPanel: View {
                     .onTapGesture(count: 2) { startNaming(layer) }
                     .simultaneousGesture(TapGesture().onEnded { pick(layer) })
                     .help("\(layer.name). Double-click to rename. New objects go to the layer with the pencil.")
-                    .accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAddTraits(isFilled ? [.isButton, .isSelected] : .isButton)
             }
+            Text(count, format: .number).font(.callout).monospacedDigit().foregroundStyle(theme.color("muted")).padding(.horizontal, 4)
+                .help(used.contains(layer.id) ? "\(counted), some of them selected" : counted).accessibilityLabel(counted)
+                .accessibilityIdentifier("layer-count")
             if isActive { Image(systemName: "pencil").foregroundStyle(theme.color("accent")).help("New objects go to this layer") }
         }
         .padding(.horizontal, 6)
         .frame(minHeight: Self.size + 6)
-        .background(isPicked ? theme.color("accent").opacity(isActive ? 0.22 : 0.12) : .clear, in: .rect(cornerRadius: 6))
+        .background(isFilled ? theme.color("accent").opacity(isActive || !used.isEmpty ? 0.22 : 0.12) : .clear, in: .rect(cornerRadius: 6))
+        .overlay { if !used.isEmpty, isPicked { RoundedRectangle(cornerRadius: 6).strokeBorder(theme.color("accent").opacity(0.5)) } }
         .contextMenu {
             Button("Rename…") { startNaming(layer) }
             Button("Move Selection Here") { model.perform(.object(.moveToLayer(layer.id))) }.disabled(!model.canPerform(.moveToLayer(layer.id)))

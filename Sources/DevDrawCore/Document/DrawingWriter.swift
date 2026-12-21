@@ -58,6 +58,16 @@ public enum DrawingWriter {
         return head + ", \"text\": [\n" + quoted.joined(separator: ",\n") + "\n" + indent + "]}"
     }
 
+    /// An object inside another one, all on the line of that one.
+    private static func part(_ object: DrawingObject) -> [JSONMember] {
+        let members = switch object {
+        case let .shape(shape): members(of: shape)
+        case let .connector(connector): members(of: connector)
+        }
+        let lines = object.label.text.split(separator: "\n", omittingEmptySubsequences: false).map { JSONValue.string(String($0)) }
+        return members + (object.label.text.isEmpty ? [] : [JSONMember("text", lines.count == 1 ? lines[0] : .array(lines))])
+    }
+
     // MARK: Fields, in file order. The text comes last, after unknown fields.
 
     private static func members(of shape: DrawingShape) -> [JSONMember] {
@@ -74,8 +84,14 @@ public enum DrawingWriter {
             fields.add("points", .array(shape.points.map { value(of: $0, digits: Precision.fractions) }))
             fields.addFlag("closed", shape.isClosed)
             fields.addFlag("smooth", shape.isSmooth)
+            if !shape.mergedFrom.isEmpty { fields.add("mergedFrom", .array(shape.mergedFrom.map { .object(part($0)) })) }
         }
         if let image = shape.image { fields.add("image", .string(image.dataURI)) }
+        if !shape.fields.isEmpty { fields.add("fields", .array(shape.fields.map(\.json))) }
+        if !shape.fieldValues.isEmpty {
+            let values = shape.fieldValues.sorted { $0.key.utf8.lexicographicallyPrecedes($1.key.utf8) }
+            fields.add("fieldValues", .object(values.map { JSONMember($0.key, .string($0.value)) }))
+        }
         fields.addPaint("fill", shape.fill, unless: standard.fill)
         add(shape.stroke, unless: standard.stroke, to: &fields)
         fields.add("radius", shape.radius, unless: standard.radius)

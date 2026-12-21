@@ -12,6 +12,7 @@ struct InspectorPanel: View {
             Picker("Panel", selection: $model.inspectorTab) {
                 Text("Style").tag(InspectorTab.style)
                 Text("Data").tag(InspectorTab.data)
+                Text("Library").tag(InspectorTab.library)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -19,6 +20,7 @@ struct InspectorPanel: View {
             switch model.inspectorTab {
             case .style: Inspector(model: model)
             case .data: DataPanel(model: model, canEdit: true)
+            case .library: LibraryPanel(model: model)
             }
             if model.layersPlace == .sidebar {
                 theme.color("border").frame(height: 1)
@@ -39,6 +41,7 @@ struct Inspector: View {
     var body: some View {
         Form {
             if let shape = last(shapes) { shapeSections(shape) }
+            if let picture = model.selectedPicture, !picture.fields.isEmpty { PictureDataSection(model: model, picture: picture) }
             if let connector = last(connectors) { connectorSection(connector) }
             if let object = objects.last { textSection(object) }
             if let shape = last(shapes), objects.count == 1 { frameSection(shape) }

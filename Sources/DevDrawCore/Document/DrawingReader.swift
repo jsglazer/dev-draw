@@ -115,7 +115,7 @@ public enum DrawingReader {
         return Page(id: id, name: name, paper: paper, layers: layers, objects: objects, extra: fields.extra)
     }
 
-    private static func object(_ value: JSONValue, _ parent: inout FieldReader) -> DrawingObject? {
+    fileprivate static func object(_ value: JSONValue, _ parent: inout FieldReader) -> DrawingObject? {
         guard case let .object(members) = value else {
             parent.fail("Every entry in \"objects\" must be an object in curly brackets.")
             return nil
@@ -153,10 +153,15 @@ public enum DrawingReader {
             shape.points = points
             shape.isClosed = fields.flag("closed", default: false)
             shape.isSmooth = fields.flag("smooth", default: false)
+            shape.mergedFrom = fields.optional("mergedFrom", default: [], expecting: "a list of the shapes that were merged, as in \"objects\"", parts)
         }
         if kind == .image {
             guard let image = fields.requiredImage() else { return nil }
             shape.image = image
+            shape.fields = fields.optional("fields", default: [], expecting: ImageField.expectation, ImageField.list)
+            shape.fieldValues = fields.optional(
+                "fieldValues", default: [:], expecting: "the variable of each placeholder, such as {\"ip\": \"inv.nas01_ip\"}", ImageField.values,
+            )
         }
         shape.fill = fields.paint("fill", default: shape.fill)
         shape.stroke = stroke(shape.stroke, &fields)
@@ -243,10 +248,10 @@ public enum DrawingReader {
         }
         return ObjectLabel(text: text, style: style)
     }
+}
 
-    // MARK: Rules across objects
-
-    private static func referenceIssues(in drawing: Drawing) -> [DrawingIssue] {
+private extension DrawingReader {
+    static func referenceIssues(in drawing: Drawing) -> [DrawingIssue] {
         var issues: [DrawingIssue] = []
         let ids = drawing.pages.map(\.id) + drawing.pages.flatMap { $0.objects.map(\.id) }
         var counts: [String: Int] = [:]
@@ -270,6 +275,17 @@ public enum DrawingReader {
             }
         }
         return issues
+    }
+
+    /// What a merged shape was made of. Nil if anything in it cannot be used: then it stays in the file as it is.
+    static func parts(_ value: JSONValue) -> [DrawingObject]? {
+        guard let items = value.array else { return nil }
+        var fields = FieldReader([], ownerID: nil)
+        let parts = items.compactMap { object($0, &fields) }
+        let shapes = Set(parts.compactMap { if case let .shape(shape) = $0 { shape.id } else { nil } })
+        guard fields.issues.isEmpty, parts.count == items.count, Set(parts.map(\.id)).count == parts.count, shapes.count > 1,
+              case .shape? = parts.first else { return nil }
+        return parts
     }
 }
 

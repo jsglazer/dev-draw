@@ -23,6 +23,7 @@ struct SettingsForm: View {
             }
             FontSection()
             if canEdit {
+                LibrarySection(library: .shared)
                 ShortcutSection(shortcuts: .shared, editsFile: $editsShortcuts)
             }
         }
@@ -65,6 +66,29 @@ private struct FontSection: View {
             do { try action() } catch { problem = error.localizedDescription }
         }
     #endif
+}
+
+/// The folder of the image library.
+private struct LibrarySection: View {
+    @Environment(\.dsTheme) private var theme
+    let library: ImageLibrary
+    @State private var picks = false
+    @State private var problem: String?
+
+    var body: some View {
+        Section {
+            LabeledContent("Folder") { Text(library.folderName ?? "None").help(library.folder?.path ?? "").foregroundStyle(theme.color("muted")) }
+            Button(library.folderName == nil ? "Choose Folder…" : "Choose Another Folder…") { picks = true }.help("Choose the folder of the image library")
+                .fileImporter(isPresented: $picks, allowedContentTypes: [.folder]) { result in
+                    problem = nil
+                    do { try library.choose(result.get()) } catch { problem = error.localizedDescription }
+                }
+            if library.folderName != nil { Button("Stop Using This Folder", action: library.forget).help("The folder and its pictures stay as they are") }
+            if let problem = problem ?? library.problem { Text(problem).foregroundStyle(theme.color("error")) }
+        } header: { Text("Image library") } footer: {
+            Text("The JPEG, PNG and SVG files in this folder are in the Library panel.").font(.callout).foregroundStyle(theme.color("muted"))
+        }
+    }
 }
 
 /// Whether a shape drawn from a corner of another one becomes part of it.

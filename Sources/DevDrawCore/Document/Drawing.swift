@@ -150,6 +150,12 @@ public struct DrawingShape: Equatable, Sendable, Identifiable {
     public var radius = 0.0
     /// The picture of an `image`, stretched over the frame. Other kinds have none.
     public var image: ShapeImage?
+    /// Texts on the picture of an `image`, with placeholders for data.
+    public var fields: [ImageField] = []
+    /// The variable, such as `inv.nas01_ip`, that each placeholder stands for.
+    public var fieldValues: [String: String] = [:]
+    /// The shapes this one was merged from, with the connectors they had. The first is the one whose ID and looks it has.
+    public internal(set) var mergedFrom: [DrawingObject] = []
     public var label: ObjectLabel
     public var verticalAlignment: VerticalAlignment
     /// Space between the frame and the text.
@@ -238,7 +244,6 @@ public struct ShapeImage: Hashable, Sendable {
         return nil
     }
 
-    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key && lhs.format == rhs.format && lhs.base64 == rhs.base64 }
     public func hash(into hasher: inout Hasher) { hasher.combine(key) }
 }
 
@@ -325,6 +330,8 @@ enum DrawingLimits {
     static let fraction = 0.0 ... 1.0
     /// Points of one path or connector.
     static let maxPoints = 5000
+    /// Texts on one picture.
+    static let maxFields = 100
 }
 
 public extension Drawing {
@@ -332,7 +339,12 @@ public extension Drawing {
     static let blank = Drawing(pages: [Page(id: "page-1", objects: [])])
 
     /// The fonts of all labels that have text.
-    var fonts: Set<LabelFont> { Set(pages.flatMap(\.objects).map(\.label).filter { !$0.text.isEmpty }.map(\.style.font)) }
+    var fonts: Set<LabelFont> {
+        Set(pages.flatMap(\.objects).filter { object in
+            if case let .shape(shape) = object, !shape.fields.isEmpty { return true }
+            return !object.label.text.isEmpty
+        }.map(\.label.style.font))
+    }
 
     func page(holding id: String) -> Page? { pages.first { $0.objects.contains { $0.id == id } } }
     func object(_ id: String) -> DrawingObject? { pages.lazy.flatMap(\.objects).first { $0.id == id } }

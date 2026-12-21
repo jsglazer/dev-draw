@@ -1,6 +1,6 @@
 # DevDraw
 
-A drawing app for Mac and iPad in which every label is Markdown with LaTeX math. It is native Swift: no web view and no JavaScript.
+A drawing app for Mac and iPad in which every label is Markdown with LaTeX math. It is native Swift, without JavaScript. The only web view reads SVG files for the image library on iPad.
 
 **Status: milestone 4 of 6, variables, with page setup, units and shortcuts.** You can draw, connect, arrange and export on Mac and iPad, and fill labels with values from data files. On iPhone you can view, reload data and export.
 

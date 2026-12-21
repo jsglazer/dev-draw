@@ -75,19 +75,24 @@ final class DataAccess {
     private func open() -> (grants: [DataGrant], opened: [URL]) {
         var opened: [URL] = []
         var items = items
-        let grants = items.indices.map { index -> DataGrant in
+        let grants = items.indices.flatMap { index -> [DataGrant] in
             let item = items[index]
             guard let (url, isStale) = try? bookmarks.resolve(item.bookmark) else {
-                return DataGrant(path: item.path, isFolder: item.isFolder, isValid: false)
+                return [DataGrant(path: item.path, isFolder: item.isFolder, isValid: false)]
             }
             if url.startAccessingSecurityScopedResource() { opened.append(url) }
+            let path = DataDisk.path(of: url), isReadable = FileManager.default.isReadableFile(atPath: path)
+            // The system follows a file that was renamed. Many programs do that with the old version of a file before they write a new one in its place,
+            // so the permission stays with the old path, where the next version will be. Only the renamed file can be read until then.
+            if !item.isFolder, path != item.path {
+                return [DataGrant(path: item.path, isFolder: false, isValid: false), DataGrant(path: path, isFolder: false, isValid: isReadable)]
+            }
             // A folder that was moved is found again under its new path.
-            let path = DataDisk.path(of: url)
             if isStale || path != item.path, let bookmark = try? bookmarks.make(url) {
                 items[index].path = path
                 items[index].bookmark = bookmark
             }
-            return DataGrant(path: path, isFolder: item.isFolder, isValid: FileManager.default.isReadableFile(atPath: path))
+            return [DataGrant(path: path, isFolder: item.isFolder, isValid: isReadable)]
         }
         if items != self.items { self.items = items }
         return (grants, opened)

@@ -67,13 +67,8 @@ extension Page {
         guard shape.canMerge else { return nil }
         for case let .shape(other) in editable.reversed() where other.id != shape.id && other.canMerge {
             guard other.snapCorners.contains(where: { $0.distance(to: start) <= max(tolerance, 0.01) }) else { continue }
-            let parts = other.placedOutline.union(shape.placedOutline, using: .winding).polylines()
-            guard parts.count == 1, parts[0].isClosed, let first = parts[0].points.first else { return nil }
-            // Corners in the middle of a straight side are left out.
-            let points = Array(FreeformLine.simplified(parts[0].points + [first], tolerance: 0.01).dropLast())
-            guard points.count >= 3, points.count <= DrawingLimits.maxPoints else { return nil }
-            var merged = other.withNodes(points)
-            (merged.isClosed, merged.isSmooth) = (true, false)
+            guard var merged = other.united(with: [shape]) else { return nil }
+            merged.mergedFrom = [.shape(other), .shape(shape)]
             return (.update(.shape(merged)), other.id)
         }
         return nil

@@ -20,7 +20,7 @@ protocol DocumentHost: AnyObject {
     func printPDF(_ data: Data, _ scale: PrintScale)
 }
 
-enum InspectorTab: Hashable { case style, data }
+enum InspectorTab: Hashable { case style, data, library }
 
 /// An open drawing as the views see it. All rules about saving and conflicts are in `DrawingSession`; this only connects them to the screen.
 @MainActor
@@ -49,7 +49,13 @@ final class DocumentModel {
     private(set) var corners: [DrawingPoint] = []
     /// Lets taps add to the selection, for a screen without a Shift key.
     var selectsSeveral = false
-    var showsExport = false
+    var showsExport = false { didSet { if !showsExport { exportsSelection = false } } }
+    /// The export dialog starts with the selection, whatever was exported last.
+    var exportsSelection = false
+    /// Asks for the name of the layer that the selection moves to.
+    var namesNewLayer = false
+    /// The picture whose data row is being chosen.
+    var linkedPicture: DrawingObject.ID?
     var showsPrint = false
     /// What the print sheet asked for. The print dialog of the system opens once the sheet has closed.
     var printJob: (pdf: Data, scale: PrintScale)?
@@ -60,8 +66,8 @@ final class DocumentModel {
     var layersPlace = LayersPlace.hidden { didSet { if layersPlace != oldValue { host?.layersPlaceDidChange() } } }
     var activeLayerID: String?
     var pickedLayers: Set<String> = []
-    /// What the status bar shows.
-    private(set) var lastCommand = ""
+    /// The commands so far, for the status bar. The last one is the latest.
+    private(set) var history = CommandHistory()
     /// The panel beside the page, and which of its two halves is shown.
     var showsInspector = false
     var inspectorTab = InspectorTab.style
@@ -138,8 +144,10 @@ final class DocumentModel {
         sessionChanged()
     }
 
+    var lastCommand: String { history.entries.last?.text ?? "" }
+
     /// Shows a command in the status bar.
-    func note(_ command: String) { if command != lastCommand { lastCommand = command } }
+    func note(_ command: String) { if command != lastCommand { history.add(command) } }
 
     /// Call after every change of the session.
     private func sessionChanged() {

@@ -125,7 +125,8 @@
             #expect(folder.names == [] && text == "start")
             model.host?.saveNow()
             #expect(await eventually { onDisk.contains("start") })
-            #expect(model.session.problem == nil)
+            // The file is there a moment before the app hears that it was saved.
+            #expect(await eventually { model.session.problem == nil })
             await finish()
         }
 

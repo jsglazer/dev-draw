@@ -115,6 +115,7 @@
                 content.addGestureRecognizer(gesture)
             }
             content.addInteraction(UIContextMenuInteraction(delegate: self))
+            scroll.addInteraction(UIDropInteraction(delegate: self))
             // One finger scrolls only where there is nothing to drag. Two always scroll.
             scroll.panGestureRecognizer.require(toFail: drag)
         }
@@ -187,6 +188,8 @@
             textView.editor.viewSelectionDidChange()
             scrollToCursor()
         }
+
+        func pagePoint(of session: any UIDropSession) -> CGPoint { session.location(in: content) }
 
         // MARK: Labels
 

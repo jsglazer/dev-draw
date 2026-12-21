@@ -41,6 +41,7 @@
             for case let document as DrawingDocument in NSDocumentController.shared.documents { document.checkDisk() }
             Shortcuts.shared.load()
             FontLibrary.shared.load()
+            ImageLibrary.shared.load()
         }
 
         @objc func showSettings(_: Any?) {

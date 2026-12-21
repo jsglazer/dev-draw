@@ -77,6 +77,8 @@ struct DocumentScreen: View {
         .sheet(isPresented: $model.showsExport) { ExportSheet(model: model) }
         .sheet(isPresented: $model.showsPrint, onDismiss: model.sendPrintJob) { PrintSheet(model: model) }
         .sheet(isPresented: $model.showsLook) { LookSheet(preferences: model.preferences) }
+        .sheet(item: Binding { model.linkedPicture.flatMap(model.shape) } set: { model.linkedPicture = $0?.id }) { RowSheet(model: model, picture: $0) }
+        .modifier(NewLayerPrompt(model: model))
         #if os(iOS)
             // In a narrow window the inspector would leave little room for the page, or even cover it as a sheet.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
@@ -160,6 +162,22 @@ struct DocumentScreen: View {
             }
         }
     #endif
+}
+
+/// Asks for the name of the layer that the selection moves to.
+private struct NewLayerPrompt: ViewModifier {
+    @Bindable var model: DocumentModel
+    @State private var name = ""
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: model.namesNewLayer) { if model.namesNewLayer { name = model.nextLayerName } }
+            .alert("New Layer", isPresented: $model.namesNewLayer) {
+                TextField("Layer name", text: $name)
+                Button("Create and Move") { model.moveSelectionToNewLayer(named: name) }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("The selected objects move to this layer.") }
+    }
 }
 
 /// A strip above the page that says what happened to the file and offers the choices there are.

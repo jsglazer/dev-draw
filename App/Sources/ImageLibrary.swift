@@ -1,0 +1,274 @@
+import DevDrawCore
+import DevDrawRender
+import Foundation
+import Observation
+
+/// The pictures in a folder of the user's choice, for use in any drawing.
+@MainActor
+@Observable
+final class ImageLibrary {
+    struct Item: Identifiable, Hashable, Sendable {
+        let url: URL
+        /// Changes when the file or its list of fields does.
+        let version: [Date?]
+        var id: String { url.lastPathComponent }
+        var name: String { url.deletingPathExtension().lastPathComponent }
+        var isSVG: Bool { url.pathExtension.lowercased() == "svg" }
+    }
+
+    /// A picture that is ready for a drawing.
+    struct Picture: Equatable, Sendable {
+        let image: ShapeImage
+        let width, height: Double
+        /// Found in the text of an SVG. They cannot be changed here.
+        let ownFields: [ImageField]
+        /// Added in the app.
+        var addedFields: [ImageField]
+        var fields: [ImageField] { ownFields + addedFields }
+        var fieldNames: [String] { fields.flatMap(\.names).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
+    }
+
+    enum Problem: LocalizedError {
+        case noFolder, notAPicture(String), unreadable(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .noFolder: "Choose a folder for the image library in the settings first."
+            case let .notAPicture(name): "“\(name)” is not a JPEG, PNG or SVG picture that can be used. A picture can have at most 12 MB."
+            case let .unreadable(name): "“\(name)” cannot be read now."
+            }
+        }
+    }
+
+    static let shared = ImageLibrary(defaults: .standard)
+    static let extensions = ["jpg", "jpeg", "png", "svg"]
+    private static let key = "imageLibrary"
+    private static let maxSize = 12 * 1024 * 1024
+
+    private(set) var folder: URL?
+    private(set) var items: [Item] = []
+    /// Why the folder cannot be used.
+    private(set) var problem: String?
+    /// Nil forgets everything when the app quits, for tests.
+    @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private var isOpen = false
+    @ObservationIgnored private var pictures: [Item: Picture] = [:]
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        guard let bookmark = defaults?.data(forKey: Self.key) else { return }
+        do {
+            var isStale = false
+            #if os(macOS)
+                let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutUI], bookmarkDataIsStale: &isStale)
+            #else
+                let url = try URL(resolvingBookmarkData: bookmark, options: .withoutUI, bookmarkDataIsStale: &isStale)
+            #endif
+            open(url)
+            if isStale { try? remember(url) }
+        } catch { problem = "The folder of the image library was moved or deleted, or access to it has expired. Choose it again." }
+    }
+
+    var isReady: Bool { folder != nil }
+    var folderName: String? { folder?.lastPathComponent }
+
+    // MARK: The folder
+
+    func choose(_ url: URL) throws {
+        let isNew = url.startAccessingSecurityScopedResource()
+        defer { if isNew { url.stopAccessingSecurityScopedResource() } }
+        try remember(url)
+        open(url)
+    }
+
+    /// Pictures and lists of fields are written here, so this permission is for writing as well, unlike that for data files.
+    private func remember(_ url: URL) throws {
+        #if os(macOS)
+            let bookmark = try url.bookmarkData(options: .withSecurityScope)
+        #else
+            let bookmark = try url.bookmarkData()
+        #endif
+        defaults?.set(bookmark, forKey: Self.key)
+    }
+
+    /// Access to the folder stays open while it is in use.
+    private func open(_ url: URL) {
+        close()
+        isOpen = url.startAccessingSecurityScopedResource()
+        folder = url
+        load()
+    }
+
+    private func close() {
+        if isOpen { folder?.stopAccessingSecurityScopedResource() }
+        (isOpen, folder, items, pictures, problem) = (false, nil, [], [:], nil)
+    }
+
+    func forget() {
+        close()
+        defaults?.removeObject(forKey: Self.key)
+    }
+
+    /// Looks for new, changed and deleted files.
+    func load() {
+        guard let folder else { return }
+        do {
+            let files = try FileManager.default.contentsOfDirectory(
+                at: folder,
+                includingPropertiesForKeys: [.contentModificationDateKey],
+                options: .skipsHiddenFiles,
+            )
+            let new = files.filter { Self.extensions.contains($0.pathExtension.lowercased()) }.map { url in
+                Item(url: url, version: [Self.date(of: url), Self.date(of: Self.fieldFile(of: url))])
+            }.sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+            if new != items { items = new }
+            pictures = pictures.filter { new.contains($0.key) }
+            problem = nil
+        } catch {
+            items = []
+            problem = "The folder “\(folder.lastPathComponent)” cannot be read. \(error.localizedDescription)"
+        }
+    }
+
+    private static func date(of url: URL) -> Date? { (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date }
+    /// Named after the whole file, so `cpu.svg` and `cpu.png` have one each.
+    nonisolated static func fieldFile(of url: URL) -> URL { url.appendingPathExtension("fields.json") }
+
+    // MARK: Pictures
+
+    /// Reads a picture. The files are read away from the main thread, because one in the cloud may first have to be downloaded.
+    func picture(_ item: Item) async throws -> Picture {
+        if let known = pictures[item] { return known }
+        let name = item.url.lastPathComponent
+        let (data, list) = try await Task.detached {
+            guard let data = Self.contents(of: item.url) else { throw Problem.unreadable(name) }
+            return (data, Self.contents(of: Self.fieldFile(of: item.url)))
+        }.value
+        let added = list.flatMap { ImageFieldFile.read($0) } ?? []
+        guard data.count <= Self.maxSize else { throw Problem.notAPicture(name) }
+        let picture: Picture
+        if item.isSVG {
+            guard let svg = SVGPicture(data) else { throw Problem.notAPicture(name) }
+            let shown = Self.shownSize(svg.width, svg.height)
+            guard let png = await SVGRaster.png(of: svg.data, width: shown.width, height: shown.height), let image = ShapeImage(
+                format: .png,
+                bytes: [UInt8](png),
+            )
+            else { throw Problem.notAPicture(name) }
+            picture = Picture(image: image, width: shown.width, height: shown.height, ownFields: svg.fields, addedFields: added)
+        } else {
+            guard let (image, width, height) = PictureImport.picture(from: data) else { throw Problem.notAPicture(name) }
+            picture = Picture(image: image, width: width, height: height, ownFields: [], addedFields: added)
+        }
+        pictures[item] = picture
+        return picture
+    }
+
+    private static func shownSize(_ width: Double, _ height: Double) -> (width: Double, height: Double) {
+        let scale = min(1, PictureImport.maxSide / max(width, height))
+        return (max(1, (width * scale).rounded()), max(1, (height * scale).rounded()))
+    }
+
+    private nonisolated static func contents(of url: URL) -> Data? {
+        var data: Data?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: nil) { data = try? Data(contentsOf: $0) }
+        return data
+    }
+
+    // MARK: Changing
+
+    /// Copies picture files into the folder. A file with the same name is never replaced.
+    func add(_ urls: [URL]) throws {
+        guard folder != nil else { throw Problem.noFolder }
+        defer { load() }
+        for url in urls {
+            let isOpen = url.startAccessingSecurityScopedResource()
+            defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
+            guard Self.extensions.contains(url.pathExtension.lowercased()) else { throw Problem.notAPicture(url.lastPathComponent) }
+            guard let data = Self.contents(of: url) else { throw Problem.unreadable(url.lastPathComponent) }
+            let isPicture = url.pathExtension.lowercased() == "svg" ? SVGPicture(data) != nil : PictureImport.picture(from: data) != nil
+            guard isPicture, data.count <= Self.maxSize else { throw Problem.notAPicture(url.lastPathComponent) }
+            try write(
+                data,
+                named: url.deletingPathExtension().lastPathComponent,
+                as: url.pathExtension.lowercased(),
+                fields: Self.contents(of: Self.fieldFile(of: url)),
+            )
+        }
+    }
+
+    /// Saves a picture of a drawing with its fields, but not the data they are linked to.
+    /// - Returns: the name of the file.
+    @discardableResult
+    func save(_ shape: DrawingShape, named name: String) throws -> String {
+        guard folder != nil else { throw Problem.noFolder }
+        guard let image = shape.image, let (data, type) = image.format == .gif ? PictureImport.png(of: image).map({ ($0, "png") })
+            : (image.bytes, image.format == .png ? "png" : "jpg") else { throw Problem.notAPicture(name) }
+        defer { load() }
+        return try write(data, named: name, as: type, fields: shape.fields.isEmpty ? nil : Data(ImageFieldFile.write(shape.fields)))
+    }
+
+    @discardableResult
+    private func write(_ data: Data, named name: String, as type: String, fields: Data?) throws -> String {
+        guard let folder else { throw Problem.noFolder }
+        var number = 1
+        while true {
+            let url = folder.appending(path: (number == 1 ? name : "\(name) \(number)") + "." + type)
+            number += 1
+            // The list of fields of a picture that was deleted must not end up on another one.
+            if FileManager.default.fileExists(atPath: url.path) || FileManager.default.fileExists(atPath: Self.fieldFile(of: url).path) { continue }
+            try data.write(to: url, options: .withoutOverwriting)
+            try fields?.write(to: Self.fieldFile(of: url), options: .withoutOverwriting)
+            return url.lastPathComponent
+        }
+    }
+
+    /// Replaces the fields that were added in the app.
+    func setFields(_ fields: [ImageField], of item: Item) throws {
+        let url = Self.fieldFile(of: item.url)
+        if fields.isEmpty, !FileManager.default.fileExists(atPath: url.path) { return }
+        try Data(ImageFieldFile.write(fields)).write(to: url, options: .atomic)
+        load()
+    }
+}
+
+extension DocumentModel {
+    /// What a picture carries while it is dragged from the library to the page.
+    private static let dragMark = "devdraw-library:"
+    static func dragText(for item: ImageLibrary.Item) -> String { dragMark + item.id }
+
+    /// The picture of the library that is dragged, or nil for any other text.
+    static func draggedItem(_ text: String, in library: ImageLibrary = .shared) -> ImageLibrary.Item? {
+        text.hasPrefix(dragMark) ? library.items.first { $0.id == text.dropFirst(dragMark.count) } : nil
+    }
+
+    /// Adds a picture of the library to the drawing.
+    /// - Parameter point: where its middle goes. The middle of the screen without one.
+    /// - Returns: why it was not added, or nil.
+    @discardableResult
+    func insert(_ item: ImageLibrary.Item, from library: ImageLibrary = .shared, at point: CGPoint? = nil) async -> String? {
+        do {
+            let picture = try await library.picture(item)
+            var shape = DrawingShape(id: "image", kind: .image, x: 0, y: 0, width: picture.width, height: picture.height)
+            shape.image = picture.image
+            shape.fields = picture.fields
+            endEditing()
+            let count = page.objects.count
+            addCentered([.shape(shape)], at: point)
+            // If the layer is locked, the status bar says so instead.
+            if page.objects.count > count { note("Insert \(item.name)") }
+            return nil
+        } catch {
+            note(error.localizedDescription)
+            return error.localizedDescription
+        }
+    }
+
+    func saveToLibrary(_ library: ImageLibrary = .shared) {
+        guard let shape = selectedPicture else { return }
+        do {
+            let name = try library.save(shape, named: shape.id)
+            note("Saved to the image library as “\(name)”")
+        } catch { note(error.localizedDescription) }
+    }
+}

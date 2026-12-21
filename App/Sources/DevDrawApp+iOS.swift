@@ -46,6 +46,7 @@
             browser.drawing?.checkDisk()
             Shortcuts.shared.load()
             FontLibrary.shared.load()
+            ImageLibrary.shared.load()
         }
 
         private func open(_ contexts: Set<UIOpenURLContext>) {

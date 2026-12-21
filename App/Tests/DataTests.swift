@@ -122,6 +122,55 @@ struct DataTests {
         #expect(access.items.map(\.name) == ["moved"] && access.items.first?.path != old)
     }
 
+    /// Many programs rename the old file before they write the new one. The bookmark then leads to the old one.
+    @Test func aFileThatWasRenamedAndWrittenAgainIsRead() async throws {
+        _ = await data.link(url("data/m.json"), as: "m")
+        try FileManager.default.moveItem(at: url("data/m.json"), to: url("data/old.json"))
+        system.moved.withLock { $0[url("data/m.json").path] = url("data/old.json").path }
+        await data.reload()
+        #expect(data.errors["m"]?.contains("moved or deleted") == true, "\(data.errors)")
+        #expect(access.items.map(\.name) == ["m.json"], "the permission stays with the name that is linked")
+        // Later, the new file is there.
+        try write("{\"n\": 9}")
+        system.moved.withLock { $0 = [:] }
+        await data.reload()
+        #expect(value() == "9" && data.errors.isEmpty)
+    }
+
+    @Test func linkingAnotherFileReadsTheOnesWithAWarningAgain() async throws {
+        _ = await data.link(url("data/m.json"), as: "m")
+        try write("{\"k\": 1}", to: "data/other.json")
+        try FileManager.default.removeItem(at: url("data/m.json"))
+        await data.reload()
+        #expect(data.errors["m"] != nil && data.needsAccess.isEmpty == (data.errors["m"]?.contains("access") != true))
+        try write("{\"n\": 5}")
+        let before = model.session.drawing
+        #expect(await data.link(url("data/other.json"), as: "o") == nil)
+        #expect(value() == "5" && data.errors.isEmpty && data.links.map(\.alias) == ["m", "o"])
+        model.undo()
+        #expect(model.session.drawing == before, "it is one step")
+    }
+
+    @Test func givingAccessKeepsTheLink() async throws {
+        _ = await data.link(url("data/m.json"), as: "m")
+        let link = data.links
+        access.items.forEach(access.remove)
+        await data.reload()
+        #expect(data.needsAccess == ["m"])
+        try write("{\"n\": 5}", to: "data/other.json")
+        #expect(await data.giveAccess(to: url("data/other.json"), for: "m")?.contains("m.json") == true)
+        #expect(data.links == link && data.needsAccess == ["m"], "another file is refused")
+        #expect(await data.giveAccess(to: url("data/m.json"), for: "m") == nil)
+        #expect(data.links == link && data.needsAccess.isEmpty && data.errors.isEmpty)
+    }
+
+    @Test func aFileThatIsLinkedAlreadyIsRecognised() async throws {
+        _ = await data.link(url("data/m.json"), as: "m")
+        try write("{}", to: "data/other.json")
+        #expect(data.existingLink(to: url("data/m.json"))?.alias == "m" && data.existingLink(to: url("data/other.json")) == nil)
+        #expect(data.existingLink(to: url("data/m.json"), except: "m") == nil)
+    }
+
     @Test func aSymbolicLinkDoesNotLeadOutOfTheFolder() async throws {
         try write("{\"n\": \"secret\"}", to: "secret.json")
         try FileManager.default.createSymbolicLink(at: url("data/link.json"), withDestinationURL: url("secret.json"))

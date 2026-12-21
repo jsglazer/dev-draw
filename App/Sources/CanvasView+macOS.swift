@@ -23,6 +23,7 @@
                 return self?.textView?.insert(text) == true
             }
             addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+            registerForDraggedTypes([.string])
             fitToPage()
         }
 
@@ -140,6 +141,24 @@
 
         override func resetCursorRects() {
             if model.tool != .select, model.tool != .nodes { addCursorRect(visibleRect, cursor: .crosshair) }
+        }
+
+        // MARK: Pictures from the library
+
+        private func draggedItem(_ info: any NSDraggingInfo) -> ImageLibrary.Item? {
+            info.draggingPasteboard.string(forType: .string).flatMap { DocumentModel.draggedItem($0) }
+        }
+
+        override func draggingEntered(_ info: any NSDraggingInfo) -> NSDragOperation { draggedItem(info) == nil ? [] : .copy }
+        override func draggingUpdated(_ info: any NSDraggingInfo) -> NSDragOperation { draggingEntered(info) }
+
+        override func performDragOperation(_ info: any NSDraggingInfo) -> Bool {
+            guard let item = draggedItem(info) else { return false }
+            let point = convert(info.draggingLocation, from: nil)
+            endEditing()
+            window?.makeFirstResponder(self)
+            Task { await model.insert(item, at: point) }
+            return true
         }
 
         // MARK: Keyboard and menu

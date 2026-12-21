@@ -26,6 +26,14 @@ public enum DataFileError: Error, Equatable, Sendable {
         }
     }
 
+    /// Whether choosing the file again would help.
+    public var isAboutAccess: Bool {
+        switch self {
+        case .notGranted, .expiredAccess: true
+        default: false
+        }
+    }
+
     var asDataError: DataError { DataError(message) }
 }
 

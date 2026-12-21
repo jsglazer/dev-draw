@@ -114,7 +114,12 @@
         }
 
         private static func arrange() -> NSMenu {
-            menu("Arrange", items(ObjectAction.order) + [.separator()] + items(ObjectAction.alignment) + [.separator()] + items(ObjectAction.grouping))
+            let layers = NSMenu(title: "Move to Layer")
+            layers.delegate = layerList
+            return menu(
+                "Arrange",
+                items(ObjectAction.order) + [submenu(layers), .separator()] + items(ObjectAction.alignment) + [.separator()] + items(ObjectAction.grouping),
+            )
         }
 
         private static func tools() -> NSMenu {
@@ -123,17 +128,24 @@
             ])
         }
 
-        /// What a right click on the page shows.
-        static func objectMenu(for model: DocumentModel) -> NSMenu {
-            let layers = model.layerChoices.map { choice in
+        /// The layers to move the selection to, and a new one.
+        fileprivate static func layerItems(for model: DocumentModel) -> [NSMenuItem] {
+            model.layerChoices.map { choice in
                 let item = item(.object(.moveToLayer(choice.layer.id)))
                 item.title = choice.layer.name
                 item.state = choice.isOn ? .on : .off
                 return item
-            }
+            } + [.separator()] + items([.moveToNewLayer])
+        }
+
+        /// NSMenu does not keep its delegate.
+        private static let layerList = LayerList()
+
+        /// What a right click on the page shows.
+        static func objectMenu(for model: DocumentModel) -> NSMenu {
             let lists = [
-                items(ObjectAction.editing), items(ObjectAction.grouping) + [submenu(menu("Move to Layer", layers))], items(ObjectAction.format),
-                items(ObjectAction.order),
+                items(ObjectAction.editing), items(ObjectAction.grouping) + [submenu(menu("Move to Layer", layerItems(for: model)))],
+                items(ObjectAction.format), items(ObjectAction.order), items(ObjectAction.output),
             ]
             // Each separator is an item of its own: AppKit refuses one that is in a menu already.
             return menu("", Array(lists.enumerated().map { ($0.offset == 0 ? [] : [.separator()]) + $0.element }.joined()))
@@ -146,7 +158,7 @@
                 .separator(),
                 item(.toggleGrid),
                 .separator(),
-                item(.showInspector), item(.showLayers), item(.floatLayers),
+                item(.showInspector), item(.showLayers), item(.floatLayers), item(.newLayer), item(.showLibrary),
                 .separator(),
                 item(.showData), item(.linkData), item(.reloadData),
                 .separator(),
@@ -173,6 +185,14 @@
             let help = NSMenu(title: "Help")
             NSApp.helpMenu = help
             return help
+        }
+    }
+
+    /// Fills the list of layers in the menu bar when it opens, for the drawing in front.
+    @MainActor
+    final class LayerList: NSObject, NSMenuDelegate {
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            menu.items = (NSDocumentController.shared.currentDocument as? DrawingDocument)?.model.map(MainMenu.layerItems) ?? []
         }
     }
 

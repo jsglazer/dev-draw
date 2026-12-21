@@ -22,7 +22,7 @@ public enum DataPath {
         return result
     }
 
-    static func resolve(_ path: String, in folder: String) -> String { "/" + parts(folder + "/" + path).joined(separator: "/") }
+    public static func resolve(_ path: String, in folder: String) -> String { "/" + parts(folder + "/" + path).joined(separator: "/") }
 
     public static func relative(_ path: String, to folder: String) -> String {
         let from = parts(folder), to = parts(path)
@@ -36,5 +36,5 @@ public enum DataPath {
         return path.count > folder.count && path.starts(with: folder)
     }
 
-    static func isSame(_ one: String, _ other: String) -> Bool { parts(one) == parts(other) }
+    public static func isSame(_ one: String, _ other: String) -> Bool { parts(one) == parts(other) }
 }
