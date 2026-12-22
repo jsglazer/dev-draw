@@ -72,6 +72,45 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 - A rotated label turns upright while you edit it and goes back afterwards.
 - Copying gives the Markdown and LaTeX source. Pasting (⌘V, and Paste and Match Style) takes plain text.
 
+## Linking library shapes to data
+
+A picture in the image library can have data fields, such as a name or an IP address. Each copy that you insert is linked to its own row of a data file, so one shape serves for every device in a list.
+
+**1. Give the picture its fields.** There are two ways:
+
+- In an SVG file, write the fields as `<text>` with the name of a column in double braces. Position, size, colour, alignment and bold are kept; italics are not.
+
+  ```svg
+  <svg xmlns="http://www.w3.org/2000/svg" width="200" height="120" viewBox="0 0 200 120">
+    <rect x="1" y="1" width="198" height="118" fill="#FFF0B8" stroke="#B550AC" stroke-width="1.5"/>
+    <g font-size="14" text-anchor="middle">
+      <text x="100" y="45" font-weight="bold">{{Name}}</text>
+      <text x="100" y="65">{{Type}}</text>
+      <text x="100" y="85">{{IP Address}}</text>
+    </g>
+  </svg>
+  ```
+
+- For any PNG, JPEG or SVG, select it in the Library tab, click Data Fields…, add a field for each column and drag its dot into place.
+
+**2. Insert it.** Put the file in the library's folder, click Look for New Files in the Library tab, then double-click the picture or drag it to the page.
+
+**3. Link it to a row.**
+
+1. Link the CSV or JSON file in the Data tab, if the drawing does not have it yet.
+2. Select the picture on the page and open the inspector (⌥⌘I, or the Inspector button in the toolbar).
+3. In the Style tab, under Data fields, click Link to a Data Row….
+4. Choose the file, the column to find the row by, such as `ID`, and the row. Fields with the name of a column are matched to it; choose the column for any others. Then click Link.
+
+Change Row… and Unlink are in the same place afterwards.
+
+**If the values do not appear**
+
+- `%alias.name%` works only in labels. A library picture needs `{{name}}`.
+- An SVG exported from DevDraw has no fields, because its text is saved as outlines. Export the shape without its label and add the fields in the Library tab, or write the text into the SVG as above.
+- Data fields shows in the inspector only while a single picture with fields is selected.
+- A picture that is already on the page does not change when its library file does. Delete it and insert it again.
+
 ## Checking files
 
 `devdraw check` reports mistakes in a drawing with the object's ID and how to fix them, such as a backslash that is not doubled or an equation that cannot be typeset:
