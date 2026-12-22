@@ -117,8 +117,16 @@ extension DrawingShape {
     /// One outline of this shape and others, with the looks of this one. Only the outer edge stays: lines inside disappear.
     /// - Returns: nil if they do not all touch along more than a point, or leave a hole.
     func united(with others: [DrawingShape]) -> DrawingShape? {
-        let outline = others.reduce(placedOutline) { $0.union($1.placedOutline, using: .winding) }
-        let parts = outline.polylines()
+        var outlines = ([self] + others).map { $0.placedOutline.polylines().filter(\.isClosed).map(\.points) }
+        // Places in the file are rounded, so sides that two shapes have in common may lie a hair apart. That would leave a slit between them.
+        for index in outlines.indices.dropFirst() {
+            var outline = outlines[index]
+            for before in 0 ..< index { [DrawingPoint].weld(&outlines[before], &outline) }
+            outlines[index] = outline
+        }
+        let paths = outlines.map { CGPath.polygons($0) }
+        guard let start = paths.first else { return nil }
+        let parts = paths.dropFirst().reduce(start) { $0.union($1, using: .winding) }.polylines()
         guard parts.count == 1, parts[0].isClosed, let first = parts[0].points.first else { return nil }
         // Corners in the middle of a straight side are left out.
         let points = Array(FreeformLine.simplified(parts[0].points + [first], tolerance: 0.01).dropLast())
@@ -163,5 +171,65 @@ private extension ConnectorEnd.Place {
         case let .fixed(_, at): .fixed(on: id, at: at)
         case .free: self
         }
+    }
+}
+
+private extension CGPath {
+    static func polygons(_ polygons: [[DrawingPoint]]) -> CGPath {
+        let path = CGMutablePath()
+        for points in polygons where points.count > 2 {
+            path.addLines(between: points.map(\.cgPoint))
+            path.closeSubpath()
+        }
+        return path
+    }
+}
+
+/// A polygon as its corners.
+extension [DrawingPoint] {
+    /// Closer than anyone could draw on purpose, and more than rounding adds up to.
+    private static let hair = 0.1
+
+    /// Makes the sides that two outlines have in common exactly the same, with the same corners. Only corners of the second one move.
+    fileprivate static func weld(_ first: inout [[DrawingPoint]], _ second: inout [[DrawingPoint]]) {
+        for a in first.indices {
+            for b in second.indices {
+                second[b] = second[b].map { point in
+                    first[a].min { $0.distance(to: point) < $1.distance(to: point) }.flatMap { $0.distance(to: point) <= hair ? $0 : nil } ?? point
+                }
+                second[b] = first[a].addCorners(of: second[b])
+                second[b].addCorners(of: first[a], bends: true)
+            }
+        }
+    }
+
+    /// Adds the corners of another outline that lie on a side of this one.
+    /// - Parameter bends: whether the side goes to the corners, instead of the corners to the side.
+    /// - Returns: the other outline, with its corners where they were added.
+    @discardableResult
+    private mutating func addCorners(of other: [DrawingPoint], bends: Bool = false) -> [DrawingPoint] {
+        var other = other
+        var added: [Int: [DrawingPoint]] = [:]
+        for index in other.indices where !contains(other[index]) {
+            let sides = indices.map { side in (side, other[index].nearest(onLineFrom: self[side], to: self[(side + 1) % count])) }
+            guard let (side, place) = sides.min(by: { $0.1.distance(to: other[index]) < $1.1.distance(to: other[index]) }),
+                  place.distance(to: other[index]) <= Self.hair else { continue }
+            if !bends { other[index] = place }
+            added[side, default: []].append(other[index])
+        }
+        guard !added.isEmpty else { return other }
+        self = indices.flatMap { side in
+            [self[side]] + (added[side] ?? []).sorted { $0.distance(to: self[side]) < $1.distance(to: self[side]) }
+        }
+        return other
+    }
+
+    /// The two ways along a closed outline from one place on it to another, without these places.
+    func ways(from start: DrawingPoint, to end: DrawingPoint) -> [[DrawingPoint]] {
+        var outline = self
+        let ends = outline.addCorners(of: [start, end])
+        guard let from = outline.firstIndex(of: ends[0]), let to = outline.firstIndex(of: ends[1]), from != to else { return [] }
+        let turned = Array(outline[from...] + outline[..<from]), place = (to - from + outline.count) % outline.count
+        return [Array(turned[1 ..< place]), turned[(place + 1)...].reversed()]
     }
 }

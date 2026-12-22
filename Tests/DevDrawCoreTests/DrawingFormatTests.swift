@@ -14,6 +14,15 @@ enum Make {
         "{\"id\": \"\(id)\", \"type\": \"rectangle\", \"x\": 0, \"y\": 0, \"width\": 100, \"height\": 50\(more.isEmpty ? "" : ", " + more)}"
     }
 
+    /// A closed polygon with these corners.
+    static func path(_ id: String, _ corners: [(Double, Double)]) -> String {
+        let x = corners.map(\.0).min() ?? 0, y = corners.map(\.1).min() ?? 0
+        let width = (corners.map(\.0).max() ?? 0) - x, height = (corners.map(\.1).max() ?? 0) - y
+        let points = corners.map { "[\(($0.0 - x) / width), \(($0.1 - y) / height)]" }.joined(separator: ", ")
+        return "{\"id\": \"\(id)\", \"type\": \"path\", \"x\": \(x), \"y\": \(y), \"width\": \(width), \"height\": \(height), "
+            + "\"closed\": true, \"points\": [\(points)]}"
+    }
+
     static func link(_ id: String, _ from: String, _ to: String) -> String {
         "{\"id\": \"\(id)\", \"type\": \"connector\", \"from\": \(from), \"to\": \(to)}"
     }

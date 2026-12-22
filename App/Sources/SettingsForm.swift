@@ -98,7 +98,7 @@ struct MergeToggle: View {
     var body: some View {
         Toggle(isOn: $preferences.mergesShapes) {
             Text("Merge shapes started at a corner")
-            Text("Only the outer edge of the two stays.")
+            Text("Also a polygon that ends on the shape or shares two of its corners. Only the outer edge stays.")
         }
     }
 }

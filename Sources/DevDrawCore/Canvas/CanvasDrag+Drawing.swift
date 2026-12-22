@@ -150,7 +150,7 @@ extension CanvasDrag {
             snapper.guides(for: CGRect(origin: to.cgPoint, size: .zero)),
         )
         if let corner, corner.isCorner, case let .insert(.shape(shape), _, _)? = step.commands.first,
-           let merged = page.merging(shape, startedAt: corner.point, tolerance: 0.01)
+           let merged = page.merging(shape, drawnAt: [corner.point], tolerance: 0.01)
         {
             step = Step(commands: [merged.command], selection: [merged.id], guides: step.guides, target: merged.id)
         }
@@ -184,15 +184,30 @@ extension CanvasDrag {
 
     private func polygon(_ corners: [DrawingPoint], isClosed: Bool) -> Step {
         let near = max(state.reach, 8) * state.unit
-        if !isClosed, let joined = page.joining(corners, tolerance: near) { return Step(commands: joined.commands, selection: [joined.id]) }
+        if !isClosed, state.merges {
+            let line = FreeformLine.shape(id: newID, through: FreeformLine.limited(corners), isClosed: false)
+            if let merged = page.merging(line: line, through: corners, tolerance: near) { return Step(commands: [merged.command], selection: [merged.id]) }
+        }
+        if !isClosed, let joined = page.joining(corners, tolerance: near) { return joinedStep(joined.commands, joined.id, near) }
         var shape = FreeformLine.shape(id: newID, through: FreeformLine.limited(corners), isClosed: isClosed)
         shape.isSmooth = false
         // Like any other shape that has an inside.
         if isClosed { shape.fill = DrawingDefaults.fill }
-        if isClosed, state.merges, let first = corners.first, let merged = page.merging(shape, startedAt: first, tolerance: near) {
+        if isClosed, state.merges, let merged = page.merging(shape, drawnAt: corners, tolerance: near) {
             return Step(commands: [merged.command], selection: [merged.id])
         }
         return Step(commands: [state.inserting(.shape(shape))], selection: [newID], created: newID)
+    }
+
+    /// A line that was drawn on to its other end is a closed polygon, which merges like one that was drawn in one go.
+    private func joinedStep(_ commands: [EditCommand], _ id: String, _ near: Double) -> Step {
+        let page = state.drawing.applying(commands).page(state.pageID)
+        if state.merges, case let .shape(shape)? = page.objects.first(where: { $0.id == id }), shape.canMerge {
+            for other in page.shapes(touching: shape.nodePositions, tolerance: near) where other.id != id {
+                if let merged = page.merging([id, other.id]) { return Step(commands: commands + merged.commands, selection: [merged.id]) }
+            }
+        }
+        return Step(commands: commands, selection: [id])
     }
 
     /// Ends the polygon where it is.

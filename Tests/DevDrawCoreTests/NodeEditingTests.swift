@@ -264,3 +264,98 @@ struct NodeEditingTests {
         #expect(!Clipboard.text(for: [.connector(connector)]).contains("jumps"))
     }
 }
+
+// MARK: Polygons drawn on another shape, with merging on
+
+extension NodeEditingTests {
+    private static let body = Make.path("a", [(54, 338), (353, 338), (353, 443), (788, 317), (683, 443), (683, 548), (368, 608), (308, 878), (54, 878)])
+    private static let top = [(54.0, 338.0), (181, 56), (361, 167), (241, 257), (353, 338)]
+
+    private func desk(_ objects: String) throws -> Desk {
+        var desk = try Desk(objects)
+        (desk.tool, desk.merges) = (.polygon, true)
+        return desk
+    }
+
+    private func finish(_ desk: inout Desk) throws { try desk.apply(#require(CanvasDrag.finishing(desk.state))) }
+
+    @Test func aPolygonThatEndsOnTheShapeMerges() throws {
+        for corners in [Self.top, Self.top.reversed()] {
+            var desk = try desk(Self.body)
+            for (x, y) in corners { try desk.click(x + 2, y - 1) }
+            try finish(&desk)
+            #expect(desk.page.objects.map(\.id) == ["a"] && desk.selection == ["a"])
+            #expect(try desk.shape("a").nodePositions.count == 12, "three new corners, and none in between")
+            // It comes apart again.
+            let back = desk.drawing.applying(desk.drawing.unmerging(["a"], on: desk.page).commands)
+            #expect(back.pages[0].objects.count == 2)
+        }
+        var off = try desk(Self.body)
+        off.merges = false
+        for (x, y) in Self.top { try off.click(x, y) }
+        try finish(&off)
+        #expect(off.page.objects.count == 2, "only with the setting on")
+    }
+
+    @Test func aClosedPolygonMergesWhereverItBegins() throws {
+        for start in Self.top.indices {
+            var desk = try desk(Self.body)
+            let corners = Array(Self.top[start...] + Self.top[..<start])
+            for (x, y) in corners + [corners[0]] { try desk.click(x, y) }
+            #expect(desk.page.objects.map(\.id) == ["a"], "begun at corner \(start)")
+        }
+    }
+
+    @Test func aLineAroundAnInnerCornerFillsIt() throws {
+        // From one end of the notch to the other, and the corner at its bottom goes.
+        var desk = try desk(Self.body)
+        for (x, y) in [(353.0, 338.0), (600, 200), (788, 317)] { try desk.click(x, y) }
+        try finish(&desk)
+        let nodes = try desk.nodes("a")
+        #expect(desk.page.objects.count == 1 && nodes.count == 9 && !nodes.contains { $0.distance(to: DrawingPoint(x: 353, y: 443)) < 1 })
+        let back = desk.drawing.applying(desk.drawing.unmerging(["a"], on: desk.page).commands)
+        #expect(back.pages[0].objects.count == 2)
+    }
+
+    @Test func closingAnOlderLineMergesIt() throws {
+        var desk = try desk(Self.body)
+        desk.merges = false
+        for (x, y) in Self.top { try desk.click(x, y) }
+        try finish(&desk)
+        desk.merges = true
+        for (x, y) in [(54.0, 338.0), (353, 338)] { try desk.click(x, y) }
+        try finish(&desk)
+        #expect(desk.page.objects.map(\.id) == ["a"])
+    }
+
+    @Test func aLineThatEndsElsewhereStaysALine() throws {
+        var desk = try desk(Self.body)
+        for (x, y) in [(54.0, 338.0), (181, 56), (361, 167)] { try desk.click(x, y) }
+        try finish(&desk)
+        #expect(desk.page.objects.count == 2)
+    }
+
+    /// Each new polygon stands on a side of what all the others before have become, at places that have no exact number.
+    @Test(arguments: [1.0, 1.37, 0.31]) func manyPolygonsMergeOneAfterTheOther(scale: Double) throws {
+        for isClosed in [false, true] {
+            var desk = try desk(Make.path("a", (0 ..< 5).map { (sin(Double($0) * 1.2566) * 211.3 * scale, cos(Double($0) * 1.2566) * 187.7 * scale) }))
+            for round in 0 ..< 12 {
+                let nodes = try desk.nodes("a"), count = nodes.count
+                // The longest side has room outside.
+                let side = try #require((0 ..< count).max { nodes[$0].distance(to: nodes[($0 + 1) % count]) < nodes[$1].distance(to: nodes[($1 + 1) % count]) })
+                let from = nodes[side], end = nodes[(side + 1) % count]
+                // Every second one ends in the middle of the side.
+                let to = round.isMultiple(of: 2) ? end : from + (end - from) * 0.61
+                let middle = from + (to - from) * 0.5, across = DrawingPoint(x: to.y - from.y, y: from.x - to.x)
+                // Farther from the side than a click snaps to it.
+                let normal = across * max(0.3, 15 / from.distance(to: to))
+                let isInside = try desk.shape("a").placedOutline.contains((middle + normal * 0.1).cgPoint)
+                let tip = isInside ? middle + normal * -1 : middle + normal
+                for point in [from, tip, to] { try desk.click(point.x, point.y) }
+                if isClosed { try desk.click(from.x, from.y) } else { try finish(&desk) }
+                #expect(desk.page.objects.count == 1, "round \(round), closed \(isClosed)")
+                if desk.page.objects.count != 1 { return }
+            }
+        }
+    }
+}
