@@ -40,6 +40,7 @@ struct Inspector: View {
 
     var body: some View {
         Form {
+            if objects.count == 1, let object = objects.last { ObjectSection(model: model, object: object).id(object.id) }
             if let shape = last(shapes) { shapeSections(shape) }
             if let picture = model.selectedPicture, !picture.fields.isEmpty { PictureDataSection(model: model, picture: picture) }
             if let connector = last(connectors) { connectorSection(connector) }
@@ -180,21 +181,57 @@ struct Inspector: View {
             PaperRows(
                 paper: Binding { model.page.paper } set: { model.perform([.setPaper($0, page: model.page.id)], name: "paper") }, unit: model.preferences.unit,
             )
-            UnitPicker(preferences: model.preferences)
+            UnitPicker(preferences: model.preferences) { model.note("Units: \($0.rawValue.capitalized)") }
         }
     }
 
     private var canvasSection: some View {
-        @Bindable var preferences = model.preferences
+        let preferences = model.preferences
         return Section("Canvas") {
-            Toggle("Grid", isOn: $preferences.usesGrid)
-            Toggle("Snap to shapes", isOn: $preferences.snapsToShapes)
-            MergeToggle(preferences: model.preferences)
+            Toggle("Grid", isOn: Binding { preferences.usesGrid } set: { if $0 != preferences.usesGrid { model.perform(.toggleGrid) } })
+            Toggle("Snap to shapes", isOn: Binding { preferences.snapsToShapes } set: {
+                preferences.snapsToShapes = $0
+                model.note($0 ? "Snap to Shapes" : "Do Not Snap to Shapes")
+            })
+            MergeToggle(preferences: preferences) { model.note($0 ? "Merge New Shapes" : "Do Not Merge New Shapes") }
             #if os(macOS)
                 Text("Hold ⌘ while dragging to place freely, and ⇧ to keep proportions or directions.").font(.callout).foregroundStyle(theme.color("muted"))
             #endif
         }
     }
+}
+
+/// The name of a single object and what it measures.
+private struct ObjectSection: View {
+    let model: DocumentModel
+    let object: DrawingObject
+    @State private var name: String
+    @FocusState private var isNaming: Bool
+
+    init(model: DocumentModel, object: DrawingObject) {
+        self.model = model
+        self.object = object
+        _name = State(initialValue: object.name ?? "")
+    }
+
+    var body: some View {
+        Section("Object") {
+            TextField("Name", text: $name, prompt: Text(object.kindName)).focused($isNaming).onSubmit(finish)
+                .onChange(of: isNaming) { if !isNaming { finish() } }
+                .onChange(of: object.name) { name = object.name ?? "" }
+                // Clicking the page closes this section before the field loses the focus.
+                .onDisappear(perform: finish)
+                .help("What the status bar calls it. It is not drawn.")
+                .accessibilityIdentifier("object-name")
+            if let measure = model.page.measurement(of: object) {
+                let unit = model.preferences.unit
+                LabeledContent(measure.area == nil ? "Length" : "Perimeter", value: unit.text(length: measure.length)).textSelection(.enabled)
+                if let area = measure.area { LabeledContent("Area", value: unit.text(area: area)).textSelection(.enabled) }
+            }
+        }
+    }
+
+    private func finish() { if name != object.name ?? "" { model.rename(object.id, to: name) } }
 }
 
 struct ColorRow: View {

@@ -71,7 +71,7 @@ public enum DrawioClipboard {
 
     private static func convert(_ cells: [Cell]) -> Result {
         let byID = Dictionary(cells.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        /// The top left corner on the page. A cell inside a group or container is placed relative to it.
+        // The top left corner on the page. A cell inside a group or container is placed relative to it.
         func origin(of cell: Cell, depth: Int = 0) -> (x: Double, y: Double) {
             guard depth < 64, let parent = byID[cell.parent], parent.isVertex else { return (cell.x, cell.y) }
             let base = origin(of: parent, depth: depth + 1)

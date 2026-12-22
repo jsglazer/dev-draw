@@ -34,6 +34,7 @@ public extension DrawingShape {
         guard let nodes else { return nil }
         var path = DrawingShape(id: id, kind: .path, x: x, y: y, width: width, height: height)
         (path.rotation, path.points, path.isClosed, path.isSmooth) = (rotation, nodes, true, kind == .ellipse)
+        path.name = name
         (path.fill, path.stroke, path.label, path.verticalAlignment, path.padding, path.group, path.layer, path.extra) = (
             fill, stroke, label, verticalAlignment, padding, group, layer, extra,
         )

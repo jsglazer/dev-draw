@@ -44,6 +44,9 @@
             ImageLibrary.shared.load()
         }
 
+        /// The plus button beside the tabs. A new drawing opens as a tab.
+        @objc func newWindowForTab(_: Any?) { NSDocumentController.shared.newDocument(nil) }
+
         @objc func showSettings(_: Any?) {
             if settings == nil {
                 // A form has no height of its own.

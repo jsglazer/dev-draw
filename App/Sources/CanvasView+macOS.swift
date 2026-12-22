@@ -3,6 +3,7 @@
     import DevDrawCore
     import DevDrawRender
     import SwiftUI
+    import UniformTypeIdentifiers
 
     /// The page on the Mac. The scroll view around it does the zooming, so the page and the text view always work at 100%.
     final class CanvasView: NSView, NSMenuItemValidation {
@@ -23,7 +24,7 @@
                 return self?.textView?.insert(text) == true
             }
             addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
-            registerForDraggedTypes([.string])
+            registerForDraggedTypes([.string, .fileURL, .png, .tiff, NSPasteboard.PasteboardType(UTType.svg.identifier)])
             fitToPage()
         }
 
@@ -143,21 +144,38 @@
             if model.tool != .select, model.tool != .nodes { addCursorRect(visibleRect, cursor: .crosshair) }
         }
 
-        // MARK: Pictures from the library
+        // MARK: Pictures from the library and other apps
 
         private func draggedItem(_ info: any NSDraggingInfo) -> ImageLibrary.Item? {
             info.draggingPasteboard.string(forType: .string).flatMap { DocumentModel.draggedItem($0) }
         }
 
-        override func draggingEntered(_ info: any NSDraggingInfo) -> NSDragOperation { draggedItem(info) == nil ? [] : .copy }
+        override func draggingEntered(_ info: any NSDraggingInfo) -> NSDragOperation {
+            draggedItem(info) != nil || !SystemClipboard.pictureFiles(on: info.draggingPasteboard).isEmpty || Self.hasPicture(info) ? .copy : []
+        }
+
+        /// A picture that is not a file, such as one dragged from a web page. A file of another kind has only its icon as a picture.
+        private static func hasPicture(_ info: any NSDraggingInfo) -> Bool {
+            let pasteboard = info.draggingPasteboard
+            return pasteboard.availableType(from: [.fileURL]) == nil && pasteboard.availableType(from: pictureTypes) != nil
+        }
+
+        private static let pictureTypes: [NSPasteboard.PasteboardType] = [NSPasteboard.PasteboardType(UTType.svg.identifier), .png, .tiff]
+
         override func draggingUpdated(_ info: any NSDraggingInfo) -> NSDragOperation { draggingEntered(info) }
 
         override func performDragOperation(_ info: any NSDraggingInfo) -> Bool {
-            guard let item = draggedItem(info) else { return false }
-            let point = convert(info.draggingLocation, from: nil)
+            let point = convert(info.draggingLocation, from: nil), pasteboard = info.draggingPasteboard
+            let item = draggedItem(info), files = SystemClipboard.pictureFiles(on: pasteboard)
+            let data = item == nil && files.isEmpty && Self.hasPicture(info) ? pasteboard.availableType(from: Self.pictureTypes).flatMap(pasteboard.data) : nil
+            guard item != nil || !files.isEmpty || data != nil else { return false }
             endEditing()
             window?.makeFirstResponder(self)
-            Task { await model.insert(item, at: point) }
+            Task {
+                if let item { await model.insert(item, at: point) } else if let data { await model.importPictures([("Picture", data)], at: point) } else {
+                    await model.importPictures(files, at: point)
+                }
+            }
             return true
         }
 

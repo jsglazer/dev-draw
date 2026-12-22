@@ -137,7 +137,7 @@ struct DataTableTests {
     }
 
     @Test func otherFilesAndInvalidJSONAreRefused() throws {
-        #expect(throws: DataError("Only .csv and .json files can be linked.")) { try DataSource(fileName: "a.txt", text: "{}") }
+        #expect(throws: DataError("Only .csv, .json and .jsonc files can be linked.")) { try DataSource(fileName: "a.txt", text: "{}") }
         let error = try #require(throws: DataError.self) { try DataSource(fileName: "a.json", text: "{\n\"a\": NaN}") }
         #expect(error.message.contains("Line 2"))
         #expect(try DataSource(fileName: "a.json", text: "{\"a\": \"x\\ny\"}").values == ["a": "x\ny"])

@@ -219,6 +219,13 @@ public final class DrawingRenderer {
     /// The height of a shape's text, or nil if it has none.
     public func textHeight(of shape: DrawingShape) -> Double? { layout(for: shape.label, width: shape.textWidth)?.geometry.height }
 
+    /// The room that a text takes on a single line, or nil if there is none.
+    public func lineSize(of label: ObjectLabel) -> SVGDrawing.TextSize? {
+        guard let geometry = layout(for: label, width: Self.fieldWidth)?.geometry, let ink = geometry.inkBox,
+              let line = geometry.lines.first else { return nil }
+        return SVGDrawing.TextSize(width: ink.width, height: geometry.height, baseline: line.baseline)
+    }
+
     // MARK: Bounds
 
     /// The space that objects of a page take, with their lines, arrowheads and text, even where text sticks out of its shape. Nil if there are none.

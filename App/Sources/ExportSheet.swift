@@ -52,7 +52,10 @@ struct ExportSheet: View {
                     }
             }
             .presentationDetents([.medium, .large])
-            .sheet(item: $shared) { file in ShareSheet(url: file.url) { dismiss() } }
+            .sheet(item: $shared) { file in ShareSheet(url: file.url) {
+                model.note("Export “\(file.url.lastPathComponent)”")
+                dismiss()
+            } }
         #endif
     }
 
@@ -95,6 +98,7 @@ struct ExportSheet: View {
             guard panel.runModal() == .OK, let url = panel.url else { return }
             do {
                 try data.write(to: url, options: .atomic)
+                model.note("Export “\(url.lastPathComponent)”")
                 dismiss()
             } catch { problem = error.localizedDescription }
         }

@@ -111,6 +111,15 @@ public extension Page {
         return changingLayers(to: layers)
     }
 
+    /// Moves layers to another place in the order. They keep their own order, also if they were not next to each other.
+    /// - Parameter index: they go before the layer that has this place in `allLayers` now. 0 is the back, and the number of layers the front.
+    func movingLayers(_ ids: Set<String>, to index: Int) -> [EditCommand] {
+        let old = allLayers, moved = old.filter { ids.contains($0.id) }
+        let index = min(max(index, 0), old.count)
+        let new = old[..<index].filter { !ids.contains($0.id) } + moved + old[index...].filter { !ids.contains($0.id) }
+        return new.map(\.id) == old.map(\.id) ? [] : changingLayers(to: Array(new))
+    }
+
     /// Whether layers can go: one has to stay, and a locked one is protected.
     func canRemoveLayers(_ ids: Set<String>) -> Bool {
         let gone = allLayers.filter { ids.contains($0.id) }

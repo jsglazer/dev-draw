@@ -9,6 +9,7 @@
         let panel: NSPanel
         private let model: DocumentModel
         private weak var document: NSDocument?
+        private weak var page: NSWindow?
 
         init(model: DocumentModel, document: NSDocument) {
             self.model = model
@@ -28,9 +29,17 @@
             panel.becomesKeyOnlyIfNeeded = true
             panel.isReleasedWhenClosed = false
             panel.delegate = self
+            NotificationCenter.default.addObserver(self, selector: #selector(showOrHide), name: NSWindow.didBecomeMainNotification, object: nil)
+        }
+
+        /// The list belongs to one drawing, so it hides while another tab of the same window is in front.
+        @objc private func showOrHide(_ note: Notification) {
+            guard model.layersPlace == .floating, let page, let window = note.object as? NSWindow else { return }
+            if window === page { panel.orderFront(nil) } else if let tabs = page.tabGroup, tabs === window.tabGroup { panel.orderOut(nil) }
         }
 
         func show(beside window: NSWindow?) {
+            page = window
             if let frame = window?.frame {
                 let room = window?.screen?.visibleFrame ?? frame
                 panel.setFrameOrigin(NSPoint(x: min(frame.maxX - 40, room.maxX - panel.frame.width), y: max(room.minY, frame.midY - panel.frame.height / 2)))

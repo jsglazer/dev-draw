@@ -9,19 +9,20 @@ public struct DataSource: Equatable, Sendable {
 
     /// What R writes for a missing value.
     private static let missing = "NA"
-    static let extensions = ["csv", "json"]
+    static let extensions = ["csv", "json", "jsonc"]
 
     public init(fileName: String, text: String) throws(DataError) {
         switch DataPath.fileExtension(of: fileName) {
         case "csv": tables[""] = try CSVReader.table(text)
-        case "json": try collect(Node(Self.json(text)), "")
+        case "json": try collect(Node(Self.json(Array(text.utf8))), "")
+        case "jsonc": try collect(Node(Self.json(JSONComments.removed(from: Array(text.utf8)))), "")
         default: throw DataFileError.notADataFile.asDataError
         }
     }
 
-    private static func json(_ text: String) throws(DataError) -> JSONValue {
+    private static func json(_ bytes: [UInt8]) throws(DataError) -> JSONValue {
         do {
-            let parsed = try JSONParser.parse(Array(text.utf8))
+            let parsed = try JSONParser.parse(bytes)
             // Escaped line breaks and tabs are normal in data. Only an escape that JSON does not know is an error.
             if let damage = parsed.damage.first(where: { $0.cause == .invalidEscape }) {
                 throw DataError("Line \(damage.line): A backslash is not doubled.")

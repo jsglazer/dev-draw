@@ -19,8 +19,13 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 - Line jumps: in the inspector, Line → Jumps is None, Arc or Gap. A line hops over the lines behind it, on screen and in every export. New lines use Arc.
 - The inspector sets fill, line and text colours, each with its own transparency, and line width, dash, arrowheads, corner radius, font and alignment.
 - Fonts: Inter, STIX Two Text, JetBrains Mono and Latin Modern (the font of LaTeX) are in the app and look the same on every device. Labels can also use system fonts such as Courier New, and any font you have installed on the Mac or added on iPad and iPhone in the settings. A device without the font shows Inter and says so; the drawing keeps the name.
+- Any object can have a name of its own, such as "Router 1", in the inspector under Object. It is not drawn; the status bar and the history use it.
+- The inspector also shows the perimeter and area of a shape, or the length of a line or an open path, in the units you have chosen. Line width does not count, and where an outline crosses itself each place counts once.
 - Copy Format (⌥⌘C) and Paste Format (⌥⌘V) give the looks of one object to others, also in another drawing.
 - Pictures: paste a copied picture (PNG, JPEG, GIF, TIFF, HEIC) or a picture file copied in Finder. A large picture is shown at most 600 points wide or high and keeps all its pixels. The picture is stored in the drawing, so it needs nothing else on another device.
+- Import PNG, JPEG and SVG files with File → Import Pictures… or the button in the tool strip, by dragging them onto the page from Finder or Files, or by pasting files copied in Finder. A PNG or JPEG is placed on the page to draw on; its pixels are not edited.
+- An imported SVG becomes shapes that can be edited: rectangles, ellipses, lines, paths, pictures and texts, in one group. DevDraw has no gradients, filters, masks or clipping, so gradients and patterns become one plain colour and the rest is left out. The status bar says what was simplified. A path with holes gets its line as separate paths. An SVG with more than 3000 parts comes in as a picture, and so does one inserted from the image library, where its data fields keep working.
+- What you paste, import or insert from the library lands in the middle of what is on screen, or where you drop it. Objects copied in DevDraw go beside the original if that is on screen.
 - Paste from draw.io: copy one or many pictures in draw.io and paste them here. They keep their sizes and places to each other and land in the middle of the screen. Text boxes come along, and a picture's label becomes a text box under it, grouped with it. Other draw.io shapes and lines are left out.
 
 | | Mac | iPad |
@@ -32,20 +37,47 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 | No snapping | Hold ⌘ | Switch it off in the inspector |
 | Keep proportions or direction | Hold ⇧ | Hold ⇧ on a keyboard |
 
+**Layers, tabs and the status bar**
+
+- Drag a layer in the list to change the order. If several are picked, dragging one of them moves them all.
+- On the Mac, drawings open as tabs of one window, and the plus button beside the tabs starts a new one. Drag a tab out to get a window of its own.
+- The status bar shows the history on the left: each command with the object it was for, and also saving, exporting, printing, linking data and changes loaded from disk. Saves that happen by themselves are left out unless one fails. On the right are the selected object, its name and the last thing done to it, such as "Router 1 (Rectangle): Resize".
+
 **Page, units and settings**
 
 - A drawing is an infinite canvas or a page: Letter, Legal, Ledger or any size of your own, upright or wide. It can be changed at any time in the inspector, and the settings decide what new drawings start with.
 - Positions, sizes and the grid are in pixels, inches, centimetres or millimetres. Files always hold points (1/72 inch), so the unit changes nothing in a drawing.
 - Keyboard shortcuts are in a file, `shortcuts.json`, with one line per command, such as `"toolPolygon": "cmd+shift+p"`. The settings open it, show every command, and say what is wrong with it. Shortcuts that all apps share, such as ⌘S, cannot be changed.
 
+**Single keys**
+
+These work while nothing is selected. With an object selected, typing writes into it. They cannot be changed in the shortcuts file.
+
+| Key | Command |
+|---|---|
+| S | Select |
+| N | Edit Nodes |
+| T | Text |
+| L | Line |
+| A | Arrow |
+| D | Next Shape: goes through the shapes, the polygon and the freehand line |
+| C | Look of New Objects |
+| G | Show or hide the grid |
+| F | Link a data file |
+| R | Reload Data |
+| E | Export |
+| P | Print |
+
 **Variables**
 
-- Link a CSV or JSON file in the Data panel, then write `%results.n%` in a label, or use the Insert button. It works in equations too: `$\beta = %results.beta%$`.
+- Link a CSV, JSON or JSONC file in the Data panel, then write `%results.n%` in a label, or use the Insert button. It works in equations too: `$\beta = %results.beta%$`.
 - Values are shown exactly as they are in the file: `0.50` stays `0.50`, and `*` or `\` in a value has no effect on the label.
 - A query takes values from a table, such as `est WHERE State = "MS" AND year >= 2020 SORT year DESC`.
 - Reload Data (⌘R on the Mac) reads the files again. Nothing is read before that, and undo brings the old values back.
 - The drawing holds the last loaded values, so it looks the same on a device without the files. If a file cannot be read, its values stay, get an orange clock on screen only, and the panel says why. A name that is gone from the file shows as `[missing: results.n]` in red.
-- DevDraw reads only `.csv` and `.json` files that you have chosen, or that are in a folder you have allowed, on that device. A drawing from someone else cannot make it read anything else.
+- JSONC is JSON with `//` and `/* */` comments and commas after the last item. A `.json` file has to be plain JSON.
+- Edit in DevData, under each linked file, opens the file in the DevData app if that is installed. It opens the address `devdata://open?file=` followed by the full path of the file, percent-encoded. Use Reload Data afterwards to see the changes.
+- DevDraw reads only `.csv`, `.json` and `.jsonc` files that you have chosen, or that are in a folder you have allowed, on that device. A drawing from someone else cannot make it read anything else.
 - Links are relative to the drawing, so keep the data near it. Then one "Allow a Folder…" on each device is enough.
 
 **Export**
@@ -97,7 +129,7 @@ A picture in the image library can have data fields, such as a name or an IP add
 
 **3. Link it to a row.**
 
-1. Link the CSV or JSON file in the Data tab, if the drawing does not have it yet.
+1. Link the CSV, JSON or JSONC file in the Data tab, if the drawing does not have it yet.
 2. Select the picture on the page and open the inspector (⌥⌘I, or the Inspector button in the toolbar).
 3. In the Style tab, under Data fields, click Link to a Data Row….
 4. Choose the file, the column to find the row by, such as `ID`, and the row. Fields with the name of a column are matched to it; choose the column for any others. Then click Link.

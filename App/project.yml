@@ -10,8 +10,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    MARKETING_VERSION: 1.0.14
-    CURRENT_PROJECT_VERSION: 15
+    MARKETING_VERSION: 1.0.15
+    CURRENT_PROJECT_VERSION: 16
     DEVELOPMENT_TEAM: PWGXN26URQ
     CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: NO
@@ -79,6 +79,15 @@ targets:
             UTTypeConformsTo: [public.json]
             UTTypeTagSpecification:
               public.filename-extension: [devdraw]
+          - UTTypeIdentifier: com.jsglazer.dev-draw.layer
+            UTTypeDescription: DevDraw Layer
+            UTTypeConformsTo: [public.data]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.microsoft.jsonc
+            UTTypeDescription: JSON with Comments
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [jsonc]
         CFBundleDocumentTypes:
           - CFBundleTypeName: DevDraw Drawing
             CFBundleTypeRole: Editor
@@ -110,11 +119,21 @@ targets:
             UTTypeConformsTo: [public.json]
             UTTypeTagSpecification:
               public.filename-extension: [devdraw]
+          - UTTypeIdentifier: com.jsglazer.dev-draw.layer
+            UTTypeDescription: DevDraw Layer
+            UTTypeConformsTo: [public.data]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.microsoft.jsonc
+            UTTypeDescription: JSON with Comments
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [jsonc]
         CFBundleDocumentTypes:
           - CFBundleTypeName: DevDraw Drawing
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
             LSItemContentTypes: [com.jsglazer.dev-draw.drawing]
+        LSApplicationQueriesSchemes: [devdata]
         UILaunchScreen: {}
         UISupportsDocumentBrowser: true
         LSSupportsOpeningDocumentsInPlace: true

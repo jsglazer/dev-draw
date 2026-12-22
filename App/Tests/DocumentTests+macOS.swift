@@ -7,6 +7,7 @@
     /// Real documents on real files in a temporary folder, changed from outside without file coordination, the way Claude Code does it.
     @MainActor
     @Suite(.serialized)
+    // swiftlint:disable:next type_body_length
     struct DocumentTests {
         private let folder: TemporaryFolder
         private let url: URL
@@ -100,6 +101,48 @@
             let second = try #require(document.layersWindow?.panel)
             finish()
             #expect(!second.isVisible && document.layersWindow == nil)
+        }
+
+        @Test func drawingsOpenAsTabsOfOneWindow() async throws {
+            let other = folder.url.appending(path: "other.devdraw")
+            try DrawingText.file("other").write(to: other)
+            let second = try DrawingDocument(contentsOf: other, ofType: "com.jsglazer.dev-draw.drawing")
+            NSDocumentController.shared.addDocument(second)
+            second.makeWindowControllers()
+            document.showWindows()
+            let window = try #require(document.windowControllers.first?.window)
+            #expect(await eventually { window.isVisible })
+            second.showWindows()
+            let tab = try #require(second.windowControllers.first?.window)
+            #expect(await eventually { window.tabGroup != nil && window.tabGroup === tab.tabGroup })
+            #expect(window.tabbedWindows?.contains(tab) == true && window.tabbedWindows?.contains(window) == true)
+            // The floating list of layers belongs to one tab.
+            document.showWindows()
+            model.perform(.floatLayers)
+            let panel = try #require(document.layersWindow?.panel)
+            NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: tab)
+            #expect(!panel.isVisible && model.layersPlace == .floating)
+            NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: window)
+            #expect(panel.isVisible)
+            second.close()
+            finish()
+        }
+
+        @Test func savingIsInTheHistory() async throws {
+            defer { finish() }
+            #expect(model.lastCommand == "Open “drawing”")
+            model.setText("mine", height: 0, of: "a")
+            #expect(await autosave() == nil)
+            #expect(model.lastCommand == "Edit Text: Rectangle")
+            #expect(await save() == nil)
+            #expect(model.lastCommand.hasPrefix("Save “drawing” ("))
+            let new = folder.url.appending(path: "plan.devdraw")
+            let error = await withCheckedContinuation { continuation in document.move(to: new) { continuation.resume(returning: $0) } }
+            #expect(error == nil && model.lastCommand == "Rename the File to “plan”")
+            try DrawingText.file("outside").write(to: new)
+            #expect(await eventually { text == "outside" })
+            model.select(["a"])
+            #expect(model.lastCommand == "Load Changes from Disk" && SelectionInfo(model).action == "Changed on Disk")
         }
 
         @Test func aPrintoutFitsAPrintJob() throws {

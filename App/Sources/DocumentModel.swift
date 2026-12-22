@@ -57,6 +57,8 @@ final class DocumentModel {
     /// The picture whose data row is being chosen.
     var linkedPicture: DrawingObject.ID?
     var showsPrint = false
+    /// The dialog that picks picture files.
+    var importsPictures = false
     /// What the print sheet asked for. The print dialog of the system opens once the sheet has closed.
     var printJob: (pdf: Data, scale: PrintScale)?
     /// The dialog for the looks of new objects.
@@ -67,7 +69,9 @@ final class DocumentModel {
     var activeLayerID: String?
     var pickedLayers: Set<String> = []
     /// The commands so far, for the status bar. The last one is the latest.
-    private(set) var history = CommandHistory()
+    var history = CommandHistory()
+    /// The last thing done to each object since the drawing was opened.
+    var lastActions: [DrawingObject.ID: String] = [:]
     /// The panel beside the page, and which of its two halves is shown.
     var showsInspector = false
     var inspectorTab = InspectorTab.style
@@ -81,7 +85,7 @@ final class DocumentModel {
     @ObservationIgnored var isComposing: () -> Bool = { false }
     /// Writes text at the cursor of the label that is open. Returns false if none is.
     @ObservationIgnored var insertIntoLabel: (String) -> Bool = { _ in false }
-    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored let now: () -> Date
     @ObservationIgnored private var knownData: [DataLink]
     /// Counts label edits, so that everything typed into a label in one go is one undo step.
     @ObservationIgnored private var labelEdits = 0
@@ -111,11 +115,6 @@ final class DocumentModel {
         renderer.isOutdated = { [weak data] in data?.isOutdated($0) ?? false }
     }
 
-    static func newSession(paper: Paper? = CanvasPreferences.shared.newPaper) throws -> DrawingSession {
-        let drawing = Drawing.blank
-        return try DrawingSession(DrawingWriter.write(drawing.applying([.setPaper(paper, page: drawing.pages[0].id)])), isNew: true)
-    }
-
     /// Only the first page is shown until milestone 6 adds pages.
     var page: Page { session.drawing.pages[0] }
     var pageCount: Int { session.drawing.pages.count }
@@ -130,9 +129,17 @@ final class DocumentModel {
     /// - Parameter name: changes with the same name that follow each other quickly become one step, such as while dragging in a colour picker.
     func perform(_ commands: [EditCommand], name: String? = nil) {
         guard !commands.isEmpty else { return }
+        if let name {
+            let ids = commands.compactMap { if case let .update(object) = $0 { object.id } else { nil } }
+            note("Change \(name)", on: Set(ids))
+        }
+        carryOut(commands, joining: name)
+    }
+
+    /// - Parameter name: as in `perform`.
+    func carryOut(_ commands: [EditCommand], joining name: String?) {
         var key: String?
         if let name {
-            note("Change \(name)")
             let time = now(), last = lastChange
             let continues = last?.name == name && time.timeIntervalSince(last?.time ?? .distantPast) < 1
             let number = (last?.number ?? 0) + (continues ? 0 : 1)
@@ -143,11 +150,6 @@ final class DocumentModel {
         try? session.perform(commands, mergeKey: key)
         sessionChanged()
     }
-
-    var lastCommand: String { history.entries.last?.text ?? "" }
-
-    /// Shows a command in the status bar.
-    func note(_ command: String) { if command != lastCommand { history.add(command) } }
 
     /// Call after every change of the session.
     private func sessionChanged() {
@@ -177,16 +179,20 @@ final class DocumentModel {
             return
         }
         endEditing()
+        let old = session.drawing
         session.undo()
         sessionChanged()
         note("Undo")
+        remember("Undo", since: old)
     }
 
     func redo() {
         endEditing()
+        let old = session.drawing
         session.redo()
         sessionChanged()
         note("Redo")
+        remember("Redo", since: old)
     }
 
     // MARK: Labels
@@ -215,7 +221,7 @@ final class DocumentModel {
         // The label editor has already applied the length limit, which is all that could be refused here.
         try? session.perform([.update(object)], mergeKey: "label \(labelEdits)")
         sessionChanged()
-        note("Edit Text")
+        note("Edit Text", on: [id])
     }
 
     // MARK: Pointer
@@ -230,18 +236,6 @@ final class DocumentModel {
         self.drag = drag
         if drag.isBlocked { _ = explainBlockedLayer() }
         return drag
-    }
-
-    private func state(unit: Double, reach: Double) -> CanvasState {
-        var state = CanvasState(
-            drawing: session.drawing, pageID: page.id, selection: selection, tool: tool, snap: preferences.snapSettings(unit: unit), unit: unit, reach: reach,
-        )
-        state.corners = corners
-        state.merges = preferences.mergesShapes
-        // A page with one plain layer needs no names.
-        state.layer = page.layers.isEmpty ? nil : activeLayer.id
-        state.look = preferences.look
-        return state
     }
 
     /// The pointer moves without a button, which shows where the next corner of a polygon would go.
@@ -264,6 +258,7 @@ final class DocumentModel {
         guard let step = CanvasDrag.finishing(state) else { return }
         perform(step.commands)
         note("Draw Polygon")
+        remember("Draw", on: step.selection)
         select(step.selection)
         tool = .select
     }
@@ -283,11 +278,16 @@ final class DocumentModel {
     @discardableResult
     func release(at point: CGPoint, modifiers: CanvasDrag.Modifiers = []) -> DrawingObject.ID? {
         guard let step = drag?.end(at: DrawingPoint(point), modifiers: modifiers) else { return nil }
-        let name = tool == .select || tool == .nodes ? drag?.name : AppCommand.tool(tool).entry.map { "Draw \($0.title)" }
+        let change = tool == .select || tool == .nodes ? drag?.name : nil, drawn = AppCommand.tool(tool).entry?.title.replacing("Draw ", with: "")
         cancelDrag()
         corners = step.corners
         perform(step.commands)
-        if !step.commands.isEmpty, let name { note(name) }
+        if !step.commands.isEmpty {
+            if let change { note(change, on: step.selection) } else {
+                note("Draw \(drawn ?? "")")
+                remember("Draw", on: step.selection)
+            }
+        }
         select(step.selection.intersection(page.editable.map(\.id)))
         guard let created = step.created, session.drawing.object(created) != nil else { return nil }
         // The next press selects again, as in other drawing apps.
@@ -300,10 +300,6 @@ final class DocumentModel {
         if preview != nil { preview = nil }
     }
 
-    func object(at point: CGPoint, unit: Double, reach: Double) -> DrawingObject? {
-        page.object(at: DrawingPoint(point), tolerance: reach * unit, labelSize: renderer.labelSize)
-    }
-
     // MARK: Saving and reloading
 
     func beginSave(_ kind: DrawingSession.SaveKind) -> SaveRequest? { session.beginSave(kind) }
@@ -312,8 +308,13 @@ final class DocumentModel {
     func endSave(_ request: SaveRequest, error: (any Error)? = nil) { session.endSave(request, error: error) }
 
     func endDiskRead(_ state: DrawingSession.DiskState, ticket: DrawingSession.ReadTicket) -> DrawingSession.DiskOutcome {
+        let old = session.drawing
         let outcome = keepingEditorIfUnchanged { $0.endDiskRead(state, ticket: ticket, isTyping: isComposing()) }
-        if outcome == .loaded { sessionChanged() } else { host?.sessionDidChange() }
+        if outcome == .loaded {
+            sessionChanged()
+            note("Load Changes from Disk")
+            remember("Changed on Disk", since: old)
+        } else { host?.sessionDidChange() }
         return outcome
     }
 
@@ -322,6 +323,7 @@ final class DocumentModel {
         endEditing()
         try session.restore(bytes)
         sessionChanged()
+        note("Go Back to an Earlier Version")
     }
 
     func useDiskVersion() {
@@ -329,6 +331,7 @@ final class DocumentModel {
         message = nil
         session.useDiskVersion()
         sessionChanged()
+        note("Use the Version on Disk")
     }
 
     /// Puts the version on disk aside, then saves the user's own. Without a copy nothing is overwritten.
@@ -338,6 +341,7 @@ final class DocumentModel {
             let beside = host.drawingURL.map { DiskFolder(url: $0.deletingLastPathComponent()) }
             let url = try copy.save(in: [beside, DiskFolder(url: .documentsDirectory)].compactMap(\.self))
             session.didSave(copy)
+            note("Keep Mine")
             message = .copySaved(url)
             host.sessionDidChange()
             host.saveNow()
@@ -357,30 +361,4 @@ final class DocumentModel {
         }
         return result
     }
-
-    private static func fileNameTime(_ date: Date) -> String {
-        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        func digits(_ value: Int?) -> String { (value ?? 0)
-            .formatted(.number.precision(.integerLength(2...)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
-        }
-        return [parts.year, parts.month, parts.day].map(digits).joined(separator: "-") + " " + [parts.hour, parts.minute, parts.second].map(digits)
-            .joined(separator: ".")
-    }
-}
-
-/// Connects the system's Undo and Redo commands to the drawing.
-@MainActor
-final class DocumentUndoManager: UndoManager {
-    weak var model: DocumentModel?
-
-    init(model: DocumentModel) {
-        self.model = model
-        super.init()
-        disableUndoRegistration()
-    }
-
-    override var canUndo: Bool { model?.canUndo ?? false }
-    override var canRedo: Bool { model?.session.canRedo ?? false }
-    override func undo() { model?.undo() }
-    override func redo() { model?.redo() }
 }

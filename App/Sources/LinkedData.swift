@@ -2,6 +2,12 @@ import DevDrawCore
 import Foundation
 import Observation
 
+#if os(macOS)
+    import AppKit
+#else
+    import UIKit
+#endif
+
 /// The linked data files of an open drawing: reading them again, and what went wrong.
 ///
 /// The values themselves are part of the drawing, so undo covers them. What is here lasts only while the drawing is open.
@@ -90,6 +96,29 @@ final class LinkedData {
         model?.host?.drawingURL.map { DataPath.resolve(link.path, in: DataPath.folder(of: DataDisk.path(of: $0))) }
     }
 
+    /// What opens a linked file in DevData, the app for editing data files. It holds only where the file is.
+    func devDataURL(for link: DataLink) -> URL? {
+        guard let path = path(of: link) else { return nil }
+        var parts = URLComponents()
+        (parts.scheme, parts.host, parts.queryItems) = ("devdata", "open", [URLQueryItem(name: "file", value: path)])
+        // Some programs read a plus sign as a space.
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacing("+", with: "%2B")
+        return parts.url
+    }
+
+    /// - Returns: why it could not be opened, or nil.
+    func openInDevData(_ link: DataLink) async -> String? {
+        guard let url = devDataURL(for: link) else { return DataFileError.unsavedDrawing.message }
+        #if os(macOS)
+            let isOpen = NSWorkspace.shared.urlForApplication(toOpen: url) != nil && NSWorkspace.shared.open(url)
+        #else
+            let isOpen = UIApplication.shared.canOpenURL(url) ? await UIApplication.shared.open(url) : false
+        #endif
+        guard isOpen else { return "DevData is not installed on this device, so “\(DataPath.fileName(of: link.path))” cannot be opened in it." }
+        model?.note("Edit \(link.alias) in DevData")
+        return nil
+    }
+
     /// The link that a file has already.
     /// - Parameter alias: a link that does not count, because the file is picked for it.
     func existingLink(to url: URL, except alias: String? = nil) -> DataLink? {
@@ -135,6 +164,7 @@ final class LinkedData {
         // Together with the others, so that it is one undo step.
         let same = all.filter { link in link.alias == alias || others.contains { $0.alias == link.alias && $0.path == link.path } }.map(\.alias)
         take(DataReload(all, texts: texts.filter { same.contains($0.key) }), texts, for: same)
+        model?.note("\(isNew ? "Link" : "Read") \(url.lastPathComponent) as \(alias)")
         return nil
     }
 
@@ -144,11 +174,13 @@ final class LinkedData {
     func remove(_ alias: String) {
         forget(alias)
         set(links.filter { $0.alias != alias })
+        model?.note("Remove Link: \(alias)")
     }
 
     /// Gives access to a folder, and reads everything again.
     func allowFolder(_ url: URL) async -> String? {
         do { try access.add(url, isFolder: true) } catch { return error.localizedDescription }
+        model?.note("Allow Folder “\(url.lastPathComponent)”")
         await reload()
         return nil
     }
@@ -159,11 +191,13 @@ final class LinkedData {
         if let old { errors[alias + "." + old] = nil }
         errors[alias + "." + query.name] = nil
         set(links.setting(query, alias: alias, replacing: old, source: source))
+        model?.note("\(old == nil ? "New" : "Edit") Query: \(alias).\(query.name)")
     }
 
     func removeQuery(_ name: String, alias: String) {
         errors[alias + "." + name] = nil
         set(links.removingQuery(name, alias: alias))
+        model?.note("Remove Query: \(alias).\(name)")
     }
 }
 
@@ -171,13 +205,16 @@ extension DocumentModel {
     /// Writes a variable into the open label, or at the end of the selected object's, or into a new text box.
     func insertVariable(_ key: String) {
         let text = "%\(key)%"
-        if insertIntoLabel(text) { return }
+        if insertIntoLabel(text) { return note("Insert \(key)") }
         if selection.count == 1, let id = selection.first, var object = session.drawing.object(id) {
             let old = object.label.text
             object.label.text += (old.isEmpty || old.last?.isWhitespace == true ? "" : " ") + text
             perform([.update(object)])
+            note("Insert \(key)", on: [id])
         } else {
             paste(text)
+            note("Insert \(key)")
+            remember("Insert", on: selection)
         }
     }
 }

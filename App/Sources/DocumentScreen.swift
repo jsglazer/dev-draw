@@ -59,7 +59,15 @@ struct DocumentScreen: View {
     private var content: some View {
         VStack(spacing: 0) {
             DiskNotice(model: model)
-            if canEdit { ToolStrip(model: model) }
+            if canEdit {
+                ToolStrip(model: model)
+                    .fileImporter(isPresented: $model.importsPictures, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+                        switch result {
+                        case let .success(urls): Task { await model.importPictures(urls) }
+                        case let .failure(error): model.note(error.localizedDescription)
+                        }
+                    }
+            }
             Canvas(model: model, zoom: $model.zoom, background: theme.platformColor("bg"), accent: theme.platformColor("accent"))
                 .ignoresSafeArea(.keyboard)
                 .ignoresSafeArea(.container, edges: canEdit ? [] : .bottom)

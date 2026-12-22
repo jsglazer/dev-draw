@@ -36,7 +36,8 @@ struct ImageTests {
     }
 
     @Test func aCopyKeepsItsPicture() throws {
-        let drawing = try Make.drawing(#"{"id": "i", "type": "image", "x": 0, "y": 0, "width": 1, "height": 1, "image": "data:image/png;base64,\#(Self.pixel)"}"#)
+        let drawing = try Make
+            .drawing(#"{"id": "i", "type": "image", "x": 0, "y": 0, "width": 1, "height": 1, "image": "data:image/png;base64,\#(Self.pixel)"}"#)
         let page = drawing.pages[0]
         let copies = page.copies(of: ["i"])
         guard case let .shape(copy) = copies.first else { Issue.record("no copy"); return }

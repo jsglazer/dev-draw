@@ -93,10 +93,11 @@ private struct LibrarySection: View {
 
 /// Whether a shape drawn from a corner of another one becomes part of it.
 struct MergeToggle: View {
-    @Bindable var preferences: CanvasPreferences
+    let preferences: CanvasPreferences
+    var onChange: (Bool) -> Void = { _ in }
 
     var body: some View {
-        Toggle(isOn: $preferences.mergesShapes) {
+        Toggle(isOn: Binding { preferences.mergesShapes } set: { preferences.mergesShapes = $0; onChange($0) }) {
             Text("Merge shapes started at a corner")
             Text("Also a polygon that ends on the shape or shares two of its corners. Only the outer edge stays.")
         }
@@ -104,10 +105,11 @@ struct MergeToggle: View {
 }
 
 struct UnitPicker: View {
-    @Bindable var preferences: CanvasPreferences
+    let preferences: CanvasPreferences
+    var onChange: (MeasureUnit) -> Void = { _ in }
 
     var body: some View {
-        Picker("Units", selection: $preferences.unit) {
+        Picker("Units", selection: Binding { preferences.unit } set: { preferences.unit = $0; onChange($0) }) {
             ForEach(MeasureUnit.allCases, id: \.self) { Text("\($0.rawValue.capitalized) (\($0.symbol))").tag($0) }
         }
     }

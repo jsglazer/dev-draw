@@ -104,6 +104,7 @@ Positions and sizes are in points. `x` runs to the right, `y` runs **down**, and
 | `textColor` | `"#000000"` | Colour of the text and its equations |
 | `verticalAlign` | `"middle"` (`text`: `"top"`) | `"top"`, `"middle"` or `"bottom"` |
 | `padding` | `10` (`text`: `0`) | Space between the frame and the text, from 0 to 10000 |
+| `name` | none | What the user calls the object, such as `Router 1`: one line, at most 200 characters. It is not drawn |
 | `group` | none | The name of a group. Objects of a page with the same name are selected and moved together |
 | `layer` | the lowest | The ID of a layer of the page. See Layers |
 | `text` | none | See Text |
@@ -175,7 +176,7 @@ A connector is a line from one end to the other, with `type` `"connector"`. Use 
 | `endArrow` | `"arrow"` | `"none"` or `"arrow"` |
 | `jumps` | `"none"` | Where the line crosses a connector behind it: `"none"` crosses plainly, `"arc"` hops over it in a small half circle, and `"gap"` leaves a short gap. Only straight pieces jump, and not within a few points of either line's ends. The app gives new lines `"arc"` |
 | `font`, `fontSize`, `align`, `textColor`, `text` | as for shapes | A label in the middle of the line. It wraps at 160 points |
-| `group`, `layer` | none | As for shapes |
+| `name`, `group`, `layer` | none | As for shapes |
 
 An end is one of these:
 
@@ -197,7 +198,7 @@ An equation never wraps. If it is wider than its shape the checker warns, so mak
 
 ## Variables
 
-A label can show values from CSV and JSON files: `%results.n%` in a text stands for the value `n` of the file with the alias `results`. The drawing holds the last loaded values, so it looks the same without the files.
+A label can show values from CSV, JSON and JSONC files: `%results.n%` in a text stands for the value `n` of the file with the alias `results`. The drawing holds the last loaded values, so it looks the same without the files.
 
 ```
 "data": [
@@ -216,7 +217,7 @@ A file has these fields:
 | Field | Required | Meaning |
 |---|---|---|
 | `alias` | yes | The first part of `%alias.name%`. Letters, digits, `_` and `-`, starting with a letter or `_`. Not `id`, `date`, `time`, `timestamp`, `page`, `filename`, `label`, `tooltip`, `placeholder`, `placeholders` or `devdraw`, and nothing that starts with `width`, `height`, `length`, `pagecount` or `pagenumber` |
-| `path` | yes | A `.csv` or `.json` file, relative to the folder of the drawing. Absolute paths are not allowed |
+| `path` | yes | A `.csv`, `.json` or `.jsonc` file, relative to the folder of the drawing. Absolute paths are not allowed |
 | `queries` | no | Values taken from a table in the file |
 | `values` | no | The last loaded values by name, always as text, such as `"0.50"` |
 
@@ -225,6 +226,7 @@ A file has these fields:
 Where the values come from:
 
 - **JSON:** every number, text, `true` and `false` is a value. Its name is its path, such as `fit.r2`. `null` is `NA`. A list of single values is one text, such as `0.10, 0.90`, and a list with one item counts as that item. A list of objects is a table.
+- **JSONC:** as JSON, and it may also have `//` and `/* */` comments and a comma after the last item. A `.json` file may not.
 - **CSV:** the file is one table and has no values of its own. Use queries.
 
 A query takes the cells of one column, joined by commas. It has these fields:

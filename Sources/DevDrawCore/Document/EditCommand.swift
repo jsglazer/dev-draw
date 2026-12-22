@@ -1,3 +1,5 @@
+import Foundation
+
 /// The only ways to change a drawing. Every change goes through these, including text edits and versions loaded from disk, so undo covers all of it.
 public enum EditCommand: Equatable, Sendable {
     /// Adds an object to a page. Index 0 is the back.
@@ -146,6 +148,7 @@ private extension DrawingObject {
     func validated(on page: Page) throws(EditError) -> DrawingObject {
         switch self {
         case var .shape(shape):
+            shape.name = try check(name: shape.name)
             shape.x = try check(shape.x, in: DrawingLimits.coordinate)
             shape.y = try check(shape.y, in: DrawingLimits.coordinate)
             shape.width = try check(shape.width, in: DrawingLimits.size)
@@ -167,6 +170,7 @@ private extension DrawingObject {
         case var .connector(connector):
             let shapes = page.shapeIDs
             for target in connector.targets where !shapes.contains(target) { throw .missingShape(target, connector: id) }
+            connector.name = try check(name: connector.name)
             connector.from.place = try check(connector.from.place)
             connector.to.place = try check(connector.to.place)
             guard connector.points.count <= DrawingLimits.maxPoints else { throw .valueOutOfRange(id) }
@@ -196,6 +200,14 @@ private extension DrawingObject {
         case let .fixed(shape, at): try .fixed(on: shape, at: check(at, in: DrawingLimits.fraction, digits: Precision.fractions))
         case let .free(point): try .free(check(point, in: DrawingLimits.coordinate))
         }
+    }
+
+    /// One line, or nil if nothing is left of it.
+    func check(name: String?) throws(EditError) -> String? {
+        guard let name else { return nil }
+        let clean = DataText.singleLine(name).trimmingCharacters(in: .whitespaces)
+        guard clean.utf16.count <= DrawingLimits.maxName else { throw .valueOutOfRange(id) }
+        return clean.isEmpty ? nil : clean
     }
 
     func check(_ label: ObjectLabel) throws(EditError) -> ObjectLabel {

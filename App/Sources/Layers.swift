@@ -47,6 +47,7 @@ extension DocumentModel {
         if !name.isEmpty { add { $0.changingLayers([id]) { $0.name = name } } }
         add { $0.moving(selection, toLayer: id) }
         change("Move to New Layer", all)
+        remember("Move to New Layer", on: selection)
         pickLayer(id)
     }
 
@@ -76,6 +77,13 @@ extension DocumentModel {
     }
 
     func moveLayer(forward: Bool) { change(forward ? "Move Layer Up" : "Move Layer Down", page.movingLayer(activeLayer.id, forward: forward)) }
+
+    /// Moves a layer that was dragged in the list, with the others if several are picked and it is one of them.
+    /// - Parameter place: the row that it goes above. The list has the foremost layer first.
+    func moveLayer(_ id: String, above place: Int) {
+        let ids = selectedLayers.contains(id) ? selectedLayers : [id]
+        change(ids.count == 1 ? "Reorder Layer" : "Reorder Layers", page.movingLayers(ids, to: page.allLayers.count - place))
+    }
 
     func mergeLayers() {
         let merged = page.allLayers.last { selectedLayers.contains($0.id) }?.id

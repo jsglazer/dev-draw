@@ -34,7 +34,12 @@ struct LibraryPanel: View {
         .fileImporter(
             isPresented: $isPicking, allowedContentTypes: picking == .folder ? [.folder] : [.jpeg, .png, .svg], allowsMultipleSelection: picking == .pictures,
         ) { result in
-            attempt { if picking == .folder { try result.get().first.map(library.choose) } else { try library.add(result.get()) } }
+            attempt {
+                let urls = try result.get()
+                if picking == .folder { return try urls.first.map(library.choose) ?? () }
+                try library.add(urls)
+                model.note("Add to Image Library: " + (urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) pictures"))
+            }
         }
         .sheet(item: $edited) { FieldsSheet(library: library, item: $0) }
     }

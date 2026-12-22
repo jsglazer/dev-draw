@@ -12,7 +12,7 @@ enum AppCommand: Hashable {
     case showInspector, showData, reloadData, linkData
     case showLayers, floatLayers, newLayer
     case showLibrary
-    case export, print
+    case export, print, importPictures
     case toggleGrid, look
     /// Goes through the shapes, the polygon and the freehand line.
     case nextShape
@@ -26,6 +26,7 @@ enum AppCommand: Hashable {
     }
 
     static let all: [Entry] = [
+        Entry(command: .importPictures, id: "importPictures", title: "Import Pictures…"),
         Entry(command: .export, id: "export", title: "Export…", standard: KeyShortcut("e", [.command, .shift])),
         Entry(command: .print, id: "print", title: "Print…", standard: KeyShortcut("p")),
         Entry(command: .object(.duplicate), id: "duplicate", title: ObjectAction.duplicate.title, standard: KeyShortcut("d")),
@@ -90,6 +91,14 @@ enum AppCommand: Hashable {
         .shape(.rectangle), .roundedRectangle, .shape(.ellipse), .shape(.diamond), .shape(.triangle), .shape(.parallelogram), .shape(.cylinder), .polygon,
         .freeform,
     ]
+
+    /// Says more exactly what it did, or only opens a dialog and says so once something came of it.
+    fileprivate var speaksForItself: Bool {
+        switch self {
+        case .object, .toggleGrid, .nextShape, .export, .print, .importPictures, .linkData: true
+        default: false
+        }
+    }
 
     /// The name with the keys that do the same, for a tooltip.
     @MainActor var help: String {
@@ -165,8 +174,7 @@ extension DocumentModel {
 
     func perform(_ command: AppCommand) {
         guard canPerform(command) else { return }
-        // These two say more exactly what they did.
-        if command != .toggleGrid, command != .nextShape, let title = command.entry?.title { note(title.replacing("…", with: "")) }
+        if !command.speaksForItself, let title = command.entry?.title { note(title.replacing("…", with: "")) }
         switch command {
         case let .object(action): perform(action)
         case let .tool(tool):
@@ -189,6 +197,7 @@ extension DocumentModel {
         switch command {
         case .export: showsExport = true
         case .print: showsPrint = true
+        case .importPictures: importsPictures = true
         case .look: showsLook = true
         default: break
         }

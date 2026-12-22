@@ -3,6 +3,11 @@ import DevStyleKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension UTType {
+    /// What can be linked. A file ending in `.jsonc` can be known to the device under more than one name.
+    static let dataFiles = [.commaSeparatedText, .json] + UTType.types(tag: "jsonc", tagClass: .filenameExtension, conformingTo: nil)
+}
+
 /// Linked data files and their values. On iPhone, which is for viewing, it can only reload and give access.
 struct DataPanel: View {
     /// What the file picker is open for.
@@ -45,7 +50,7 @@ struct DataPanel: View {
         .scrollContentBackground(.hidden)
         .background(theme.color("panel"))
         .accessibilityIdentifier("data-panel")
-        .fileImporter(isPresented: $isPicking, allowedContentTypes: picking == .folder ? [.folder] : [.commaSeparatedText, .json]) { result in
+        .fileImporter(isPresented: $isPicking, allowedContentTypes: picking == .folder ? [.folder] : UTType.dataFiles) { result in
             switch result {
             case let .success(url): didPick(url)
             case let .failure(error): problem = error.localizedDescription
@@ -91,7 +96,7 @@ struct DataPanel: View {
             guard let link = data.link(alias) else { return }
             let panel = NSOpenPanel()
             panel.directoryURL = startFolder
-            panel.allowedContentTypes = [.commaSeparatedText, .json]
+            panel.allowedContentTypes = UTType.dataFiles
             panel.message = "Choose “\(DataPath.fileName(of: link.path))” to let DevDraw read it."
             panel.prompt = "Give Access"
             if panel.runModal() == .OK, let url = panel.url { didPick(url) }
@@ -113,7 +118,7 @@ struct DataPanel: View {
     private var filesSection: some View {
         Section("Linked files") {
             if data.links.isEmpty {
-                Text("Link a CSV or JSON file to use its values in labels, such as %results.n%.").font(.callout).foregroundStyle(theme.color("muted"))
+                Text("Link a CSV, JSON or JSONC file to use its values in labels, such as %results.n%.").font(.callout).foregroundStyle(theme.color("muted"))
             }
             ForEach(data.links, content: fileRow)
             if canEdit {
@@ -151,6 +156,11 @@ struct DataPanel: View {
                 }
             }
             Text(link.path).font(.callout).foregroundStyle(theme.color("muted")).textSelection(.enabled)
+            if canEdit {
+                Button("Edit in DevData", systemImage: "tablecells.badge.ellipsis") { Task { problem = await data.openInDevData(link) } }
+                    .disabled(data.path(of: link) == nil)
+                    .help("Open “\(DataPath.fileName(of: link.path))” in DevData. Reload Data shows what you changed there.")
+            }
             if let error = data.errors[link.alias] {
                 warning("Out of date. " + error, "warning")
                 if data.needsAccess.contains(link.alias) {

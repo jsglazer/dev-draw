@@ -48,9 +48,13 @@
             window.setContentSize(NSSize(width: 1220, height: 900))
             window.styleMask.insert([.resizable, .miniaturizable, .closable, .titled])
             window.center()
+            // Drawings open as tabs of one window. Dragging a tab out makes it a window again.
+            window.tabbingMode = .preferred
+            window.tabbingIdentifier = "drawing"
             let controller = NSWindowController(window: window)
             controller.shouldCascadeWindows = true
             addWindowController(controller)
+            model.note(fileURL == nil ? "New Drawing" : "Open “\(drawingName)”")
         }
 
         // MARK: DocumentHost
@@ -124,10 +128,28 @@
         ) {
             super.save(to: url, ofType: typeName, for: operation) { [weak self] error in
                 self?.sessionDidChange()
+                self?.model?.noteSave(isExplicit: operation == .saveOperation || operation == .saveAsOperation, error: error)
                 // Watches the new file. After an error it finds out what is on disk now: AppKit refuses some saves before they get to `write`.
                 self?.checkDisk()
                 completionHandler(error)
             }
+        }
+
+        override func move(to url: URL, completionHandler: (((any Error)?) -> Void)? = nil) {
+            let old = fileURL
+            super.move(to: url) { [weak self] error in
+                if error == nil, let self, let old, let new = fileURL, new != old {
+                    let isRenamed = new.deletingLastPathComponent().standardizedFileURL == old.deletingLastPathComponent().standardizedFileURL
+                    model?.note(isRenamed ? "Rename the File to “\(drawingName)”" : "Move the File to “\(new.deletingLastPathComponent().lastPathComponent)”")
+                }
+                completionHandler?(error)
+            }
+        }
+
+        override func duplicate() throws -> NSDocument {
+            let copy = try super.duplicate()
+            model?.note("Duplicate the File")
+            return copy
         }
 
         /// Autosave pauses while the user has to choose between two versions.

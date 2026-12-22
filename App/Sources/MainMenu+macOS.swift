@@ -67,6 +67,7 @@
                 item("Rename…", "renameDocument:"),
                 item("Move To…", "moveDocument:"),
                 .separator(),
+                item(.importPictures),
                 item(.export),
                 item(.print),
             ])

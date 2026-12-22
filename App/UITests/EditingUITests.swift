@@ -67,6 +67,16 @@ final class EditingUITests: XCTestCase {
         at(0.14, 0.35).press(forDuration: 0.1, thenDragTo: at(0.2, 0.6))
         keepScreenshot("4-moved")
 
+        app.buttons["Style"].firstMatch.tap()
+        let name = app.textFields["object-name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        app.typeText("Router 1\n")
+        XCTAssertEqual(app.staticTexts["object-type"].firstMatch.label, "Router 1 (Rectangle): Rename")
+        XCTAssertTrue(app.staticTexts["Perimeter"].firstMatch.exists && app.staticTexts["Area"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Import Pictures…"].firstMatch.exists)
+        keepScreenshot("4a-name")
+
         app.buttons["Polygon"].firstMatch.tap()
         for (x, y) in [(0.3, 0.55), (0.4, 0.6), (0.33, 0.8)] { at(x, y).tap() }
         keepScreenshot("4b-corners")
@@ -86,6 +96,14 @@ final class EditingUITests: XCTestCase {
         app.buttons["New Layer"].firstMatch.tap()
         XCTAssertEqual(app.staticTexts["last-command"].firstMatch.label, "New Layer")
         keepScreenshot("4c-layers")
+        let lower = app.buttons["Layer 1"].firstMatch, upper = app.buttons["Layer 2"].firstMatch
+        XCTAssertLessThan(upper.frame.minY, lower.frame.minY)
+        // To the upper edge of the other row.
+        let start = lower.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = upper.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        start.press(forDuration: 0.6, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5)
+        wait(for: [expectation(for: NSPredicate { _, _ in lower.frame.minY < upper.frame.minY }, evaluatedWith: nil)], timeout: 5)
+        XCTAssertEqual(app.staticTexts["last-command"].firstMatch.label, "Reorder Layer")
         app.buttons["Layers in a Separate Window"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Put Layers in the Sidebar"].firstMatch.waitForExistence(timeout: 5))
         keepScreenshot("4c-layers-floating")

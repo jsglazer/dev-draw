@@ -105,7 +105,7 @@ struct DataTests {
         try write("{", to: "data/bad.json")
         try write("x", to: "data/note.txt")
         #expect(await data.link(url("data/bad.json"), as: "m")?.contains("Line 1") == true)
-        #expect(await data.link(url("data/note.txt"), as: "m")?.contains(".csv and .json") == true)
+        #expect(await data.link(url("data/note.txt"), as: "m")?.contains(".csv, .json and .jsonc") == true)
         #expect(await data.link(url("data/m.json"), as: "page")?.contains("reserved") == true)
         #expect(data.links.isEmpty && access.items.isEmpty && !model.session.canUndo)
         host.drawingURL = nil

@@ -95,8 +95,12 @@ extension DocumentModel {
                 // The sheet that asked for this has to be gone before the next one comes.
                 for _ in 0 ..< 40 where windowForSheet?.attachedSheet != nil { try? await Task.sleep(for: .milliseconds(50)) }
                 guard let window = windowForSheet else { return }
-                operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+                operation.runModal(for: window, delegate: self, didRun: #selector(didPrint), contextInfo: nil)
             }
+        }
+
+        @objc private func didPrint(_: NSPrintOperation, success: Bool, contextInfo _: UnsafeMutableRawPointer?) {
+            if success { model?.note("Print “\(drawingName)”") }
         }
 
         func printOperation(for data: Data, _ scale: PrintScale) -> NSPrintOperation? {
@@ -120,7 +124,9 @@ extension DocumentModel {
             let controller = UIPrintInteractionController.shared
             controller.printInfo = info
             controller.printingItem = data
-            controller.present(animated: true)
+            controller.present(animated: true) { [weak self] _, isDone, _ in
+                if isDone, let self { model?.note("Print “\(drawingName)”") }
+            }
         }
     }
 #endif

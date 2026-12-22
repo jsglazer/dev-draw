@@ -14,7 +14,7 @@ public enum DataFileError: Error, Equatable, Sendable {
 
     public var message: String {
         switch self {
-        case .notADataFile: "Only .csv and .json files can be linked."
+        case .notADataFile: "Only .csv, .json and .jsonc files can be linked."
         case .absolutePath: "The path of a linked file must be relative to the drawing."
         case .unsavedDrawing: "Save the drawing first. Links are stored relative to its folder."
         case .notGranted: "DevDraw has no access to this file on this device. Give it access to the folder, or choose the file again."
@@ -60,8 +60,8 @@ public protocol DataFileSystem: Sendable {
     func contents(of path: String) throws -> [UInt8]
 }
 
-/// Decides which linked files may be read. A drawing can come from anyone, so a path in it is never reason enough: the file must be a .csv or .json
-/// file that the user has given access to, and so must be whatever a symbolic link leads to.
+/// Decides which linked files may be read. A drawing can come from anyone, so a path in it is never reason enough: the file must be a .csv, .json
+/// or .jsonc file that the user has given access to, and so must be whatever a symbolic link leads to.
 public struct DataFileAccess: Sendable {
     /// Largest file that is read, in bytes.
     public static let maxSize = DrawingLimits.maxFileSize

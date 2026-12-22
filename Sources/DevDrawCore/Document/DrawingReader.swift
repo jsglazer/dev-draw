@@ -141,6 +141,7 @@ public enum DrawingReader {
         let height = fields.requiredNumber("height", in: DrawingLimits.size)
         guard let id, let x, let y, let width, let height else { return nil }
         var shape = DrawingShape(id: id, kind: kind, x: x, y: y, width: width, height: height)
+        shape.name = fields.name()
         shape.rotation = fields.number("rotation", default: shape.rotation, in: DrawingLimits.rotation)
         if kind == .path {
             fields.use("points")
@@ -180,6 +181,7 @@ public enum DrawingReader {
         let to = connectorEnd("to", &fields)
         guard let id, let from, let to else { return nil }
         var connector = Connector(id: id, from: from, to: to)
+        connector.name = fields.name()
         connector.points = fields.optional("points", default: [], expecting: "a list of points such as [[100, 50], [100, 200]]") {
             FieldReader.points($0, in: DrawingLimits.coordinate)
         }

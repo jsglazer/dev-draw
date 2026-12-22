@@ -325,6 +325,12 @@
           "maximum": 10000,
           "default": 10
         },
+        "name": {
+          "description": "What the user calls the object. It is not drawn.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
         "group": {
           "description": "Objects of a page with the same group name are selected and moved together.",
           "type": "string",
@@ -550,6 +556,12 @@
           "$ref": "#/$defs/color",
           "default": "#000000"
         },
+        "name": {
+          "description": "What the user calls the object. It is not drawn.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
         "group": {
           "description": "Objects of a page with the same group name are selected and moved together.",
           "type": "string",
@@ -664,9 +676,9 @@
           "pattern": "^[\\p{L}_][\\p{L}\\p{N}_-]*$"
         },
         "path": {
-          "description": "A .csv or .json file, relative to the folder of the drawing.",
+          "description": "A .csv, .json or .jsonc file, relative to the folder of the drawing.",
           "type": "string",
-          "pattern": "^[^/].*\\.([cC][sS][vV]|[jJ][sS][oO][nN])$"
+          "pattern": "^[^/].*\\.([cC][sS][vV]|[jJ][sS][oO][nN][cC]?)$"
         },
         "queries": {
           "description": "Values taken from a table in the file.",

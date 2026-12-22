@@ -75,6 +75,7 @@ public enum DrawingWriter {
         var fields = FieldWriter()
         fields.add("id", .string(shape.id))
         fields.add("type", .string(shape.kind.rawValue))
+        if let name = shape.name { fields.add("name", .string(name)) }
         fields.add("x", shape.x)
         fields.add("y", shape.y)
         fields.add("width", shape.width)
@@ -109,6 +110,7 @@ public enum DrawingWriter {
         var fields = FieldWriter()
         fields.add("id", .string(connector.id))
         fields.add("type", .string(Connector.typeName))
+        if let name = connector.name { fields.add("name", .string(name)) }
         fields.add("from", value(of: connector.from))
         fields.add("to", value(of: connector.to))
         if !connector.points.isEmpty { fields.add("points", .array(connector.points.map { value(of: $0) })) }

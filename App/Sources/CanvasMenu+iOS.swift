@@ -1,22 +1,47 @@
 #if os(iOS)
     import DevDrawCore
     import UIKit
+    import UniformTypeIdentifiers
 
-    /// Pictures that are dragged here from the image library.
+    /// Pictures that are dragged here from the image library, Files or another app.
     extension CanvasView: UIDropInteractionDelegate {
-        /// Only this app's own drags carry such a text, and only they come with a local session.
         func dropInteraction(_: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
-            session.localDragSession != nil && session.canLoadObjects(ofClass: NSString.self)
+            isFromLibrary(session) || session.hasItemsConforming(toTypeIdentifiers: [UTType.image.identifier])
         }
+
+        /// Only this app's own drags carry such a text, and only they come with a local session.
+        private func isFromLibrary(_ session: any UIDropSession) -> Bool { session.localDragSession != nil && session.canLoadObjects(ofClass: NSString.self) }
 
         func dropInteraction(_: UIDropInteraction, sessionDidUpdate _: any UIDropSession) -> UIDropProposal { UIDropProposal(operation: .copy) }
 
         func dropInteraction(_: UIDropInteraction, performDrop session: any UIDropSession) {
             let point = pagePoint(of: session)
+            guard isFromLibrary(session) else {
+                let providers = session.items.map(\.itemProvider)
+                Task {
+                    var files: [(name: String, data: Data?)] = []
+                    for provider in providers { if let file = await Self.picture(provider) { files.append(file) } }
+                    await model.importPictures(files, at: point)
+                }
+                return
+            }
             _ = session.loadObjects(ofClass: NSString.self) { [weak self] texts in
                 guard let self, let item = (texts.first as? String).flatMap({ DocumentModel.draggedItem($0) }) else { return }
                 Task { await self.model.insert(item, at: point) }
             }
+        }
+    }
+
+    private extension CanvasView {
+        /// Nil for something that is not a picture.
+        static func picture(_ provider: NSItemProvider) async -> (name: String, data: Data?)? {
+            let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }.filter { $0.conforms(to: .image) }
+            guard let type = types.first(where: { $0 == .svg }) ?? types.first else { return nil }
+            let data = await withCheckedContinuation { continuation in
+                _ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in continuation.resume(returning: data) }
+            }
+            let name = provider.suggestedName ?? "Picture", ending = type.preferredFilenameExtension ?? ""
+            return (name.lowercased().hasSuffix("." + ending) || ending.isEmpty ? name : name + "." + ending, data)
         }
     }
 

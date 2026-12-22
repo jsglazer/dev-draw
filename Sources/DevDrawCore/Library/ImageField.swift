@@ -66,7 +66,7 @@ public struct ImageField: Equatable, Sendable {
     }
 
     /// Text that Markdown and LaTeX leave alone.
-    private static func escaped(_ text: String) -> String {
+    static func escaped(_ text: String) -> String {
         var out = ""
         for scalar in DataText.singleLine(text).unicodeScalars {
             if scalar.isASCII, scalar.properties.generalCategory != .decimalNumber, !scalar.properties.isAlphabetic, scalar != " " { out += "\\" }

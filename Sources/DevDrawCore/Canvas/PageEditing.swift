@@ -322,7 +322,7 @@ extension DrawingShape {
         (copy.rotation, copy.points, copy.isClosed, copy.isSmooth) = (rotation, points, isClosed, isSmooth)
         (copy.fill, copy.stroke, copy.radius, copy.label, copy.image) = (fill, stroke, radius, label, image)
         (copy.verticalAlignment, copy.padding, copy.extra) = (verticalAlignment, padding, extra)
-        (copy.fields, copy.fieldValues, copy.mergedFrom) = (fields, fieldValues, mergedFrom)
+        (copy.name, copy.fields, copy.fieldValues, copy.mergedFrom) = (name, fields, fieldValues, mergedFrom)
         return copy
     }
 }
@@ -330,7 +330,7 @@ extension DrawingShape {
 extension Connector {
     func copy(id: String) -> Connector {
         var copy = Connector(id: id, from: from, to: to)
-        (copy.points, copy.routing, copy.stroke) = (points, routing, stroke)
+        (copy.name, copy.points, copy.routing, copy.stroke) = (name, points, routing, stroke)
         (copy.startArrow, copy.endArrow, copy.jumps, copy.label, copy.extra) = (startArrow, endArrow, jumps, label, extra)
         return copy
     }

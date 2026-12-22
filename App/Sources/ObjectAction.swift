@@ -66,6 +66,10 @@ enum ObjectAction: Hashable {
         }
     }
 
+    /// What the history calls it.
+    var name: String { self == .duplicate ? "Duplicate" : title.replacing("…", with: "") }
+    fileprivate var isAboutSelection: Bool { self != .paste && self != .selectAll }
+
     var symbol: String {
         switch self {
         case .copy: "doc.on.doc"
@@ -130,24 +134,36 @@ enum SystemClipboard {
         #endif
     }
 
-    static var hasPicture: Bool {
+    /// Picture files that were copied in Finder.
+    static var pictureFiles: [URL] {
         #if os(macOS)
-            NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: pictureFiles)
-                || NSPasteboard.general.canReadItem(withDataConformingToTypes: [UTType.image.identifier])
+            pictureFiles(on: .general)
         #else
-            UIPasteboard.general.hasImages
+            []
         #endif
     }
 
-    /// The bytes of a copied picture file, or else of a copied picture. A file comes first: Finder also puts the file's icon on the clipboard.
+    static var svg: Data? {
+        #if os(macOS)
+            NSPasteboard.general.data(forType: NSPasteboard.PasteboardType(UTType.svg.identifier))
+        #else
+            UIPasteboard.general.data(forPasteboardType: UTType.svg.identifier)
+        #endif
+    }
+
+    static var hasPicture: Bool {
+        #if os(macOS)
+            NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: onlyPictures)
+                || NSPasteboard.general.canReadItem(withDataConformingToTypes: [UTType.image.identifier])
+        #else
+            UIPasteboard.general.hasImages || UIPasteboard.general.contains(pasteboardTypes: [UTType.svg.identifier])
+        #endif
+    }
+
+    /// The bytes of a copied picture.
     static var pictureData: Data? {
         #if os(macOS)
             let pasteboard = NSPasteboard.general
-            if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: pictureFiles) as? [URL])?.first,
-               let data = try? Data(contentsOf: url, options: .mappedIfSafe)
-            {
-                return data
-            }
             for type in [UTType.png, .jpeg, .gif, .tiff, .heic, .image] {
                 if let data = pasteboard.data(forType: NSPasteboard.PasteboardType(type.identifier)) { return data }
             }
@@ -162,7 +178,11 @@ enum SystemClipboard {
     }
 
     #if os(macOS)
-        private static let pictureFiles: [NSPasteboard.ReadingOptionKey: Any] = [
+        static func pictureFiles(on pasteboard: NSPasteboard) -> [URL] {
+            pasteboard.readObjects(forClasses: [NSURL.self], options: onlyPictures) as? [URL] ?? []
+        }
+
+        private static let onlyPictures: [NSPasteboard.ReadingOptionKey: Any] = [
             .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier],
         ]
     #endif
@@ -193,9 +213,14 @@ extension DocumentModel {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     func perform(_ action: ObjectAction) {
         endEditing()
-        note(action.title.replacing("…", with: ""))
+        // A dialog that is cancelled did nothing, so these say it themselves at the end.
+        if action != .exportSelection, action != .moveToNewLayer { note(action.isAboutSelection ? described(action.name, on: selection) : action.name) }
+        let old = session.drawing
+        // After pasting or merging, the selection is what came of it.
+        defer { if session.drawing != old { remember(action.name, on: selection) } }
         switch action {
         case .copy: copySelection()
         case .cut:
@@ -262,8 +287,8 @@ extension DocumentModel {
 
     func nudge(x: Double, y: Double) {
         guard !selection.isEmpty else { return }
-        perform(page.moving(selection, x: x, y: y), name: "nudge")
-        note("Nudge")
+        carryOut(page.moving(selection, x: x, y: y), joining: "nudge")
+        note("Nudge", on: selection)
     }
 
     /// The layers for a menu, foremost first, and whether everything that is selected is on one.
@@ -277,13 +302,25 @@ extension DocumentModel {
         SystemClipboard.text = Clipboard.text(for: page.copies(of: selection))
     }
 
-    /// Objects from DevDraw or draw.io come first, then a picture, then any other text. A file copied in Finder also has its name as text, so a
-    /// picture goes before plain text.
+    /// Objects from DevDraw or draw.io come first, then picture files, then a picture, then any other text. A file copied in Finder also has its name
+    /// as text and its icon as a picture, so the file itself goes before both.
     private func pasteFromClipboard() {
         let text = SystemClipboard.hasText ? SystemClipboard.text : nil
         if let text, Clipboard.objects(in: text) != nil || DrawioClipboard.read(text) != nil { return paste(text) }
+        let files = SystemClipboard.pictureFiles
+        if !files.isEmpty { return importInBackground { await $0.importPictures(files) } }
+        // Design apps copy SVG as plain text.
+        if let svg = SystemClipboard.svg ?? text.flatMap(Self.svg) { return importInBackground { await $0.importPictures([("Pasted.svg", svg)]) } }
         if SystemClipboard.hasPicture, let data = SystemClipboard.pictureData, paste(picture: data) { return }
         text.map(paste)
+    }
+
+    private func importInBackground(_ action: @escaping @MainActor (DocumentModel) async -> Void) { Task { await action(self) } }
+
+    private static func svg(_ text: String) -> Data? {
+        let start = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard start.hasPrefix("<svg") || (start.hasPrefix("<?xml") && start.contains("<svg")), start.hasSuffix("</svg>") else { return nil }
+        return Data(start.utf8)
     }
 
     /// Adds a picture in the middle of what is on screen. False if the data is not a picture.
@@ -305,7 +342,11 @@ extension DocumentModel {
                 original.layer = nil
                 return original == object
             }
-            return add(objects, x: isHere ? 20 : 0, y: isHere ? 20 : 0)
+            let shift = isHere ? 20.0 : 0
+            // If that place is not on screen, nobody would see what was pasted.
+            if let box = Self.box(of: objects), let screen = visibleRect(), !screen.isEmpty,
+               !screen.contains(CGPoint(x: box.midX + shift, y: box.midY + shift)) { return addCentered(objects) }
+            return add(objects, x: shift, y: shift)
         }
         if let drawio = DrawioClipboard.read(text) {
             if drawio.objects.isEmpty { return beep() }
@@ -313,7 +354,7 @@ extension DocumentModel {
         }
         let clean = LabelSource.normalized(text).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, clean.utf16.count <= LabelLimits.maxLabelLength else { return }
-        var box = DrawingShape(id: "text", kind: .text, x: visibleCenter.x - 120, y: visibleCenter.y - 12, width: 240, height: 24)
+        var box = DrawingShape(id: "text", kind: .text, x: screenCenter.x - 120, y: screenCenter.y - 12, width: 240, height: 24)
         box.label.text = clean
         box.label.style.color = preferences.look.textColor
         if let height = renderer.textHeight(of: box) { box.height = max(box.height, height.rounded(.up)) }
@@ -323,13 +364,21 @@ extension DocumentModel {
     /// Keeps the objects where they are to each other, with their middle in the middle of what is on screen.
     /// - Parameter middle: where their middle goes instead.
     func addCentered(_ objects: [DrawingObject], at middle: CGPoint? = nil) {
-        let middle = middle ?? visibleCenter
-        let corners: [DrawingPoint] = objects.flatMap { object -> [DrawingPoint] in
-            if case let .shape(shape) = object { shape.frame.corners } else { [] }
-        }
-        guard let first = corners.first else { return add(objects, x: 0, y: 0) }
-        let box = corners.reduce(CGRect(x: first.x, y: first.y, width: 0, height: 0)) { $0.union(CGRect(x: $1.x, y: $1.y, width: 0, height: 0)) }
+        guard let box = Self.box(of: objects) else { return add(objects, x: 0, y: 0) }
+        let middle = middle ?? screenCenter
         add(objects, x: (middle.x - box.midX).rounded(), y: (middle.y - box.midY).rounded())
+    }
+
+    /// The space that objects take, or nil if they have no place of their own.
+    private static func box(of objects: [DrawingObject]) -> CGRect? {
+        let corners: [DrawingPoint] = objects.flatMap { object -> [DrawingPoint] in
+            switch object {
+            case let .shape(shape): shape.frame.corners
+            case let .connector(line): line.points + [line.from.place, line.to.place].compactMap { if case let .free(point) = $0 { point } else { nil } }
+            }
+        }
+        guard let first = corners.first else { return nil }
+        return corners.reduce(CGRect(x: first.x, y: first.y, width: 0, height: 0)) { $0.union(CGRect(x: $1.x, y: $1.y, width: 0, height: 0)) }
     }
 
     func beep() {

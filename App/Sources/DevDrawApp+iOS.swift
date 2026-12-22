@@ -118,6 +118,7 @@
                 let document = DrawingDocument(fileURL: url)
                 guard await document.openFile(), let model = document.model else { return show(document.lastError ?? CocoaError(.fileReadUnknown)) }
                 drawing = document
+                model.note("Open “\(document.drawingName)”")
                 let screen = DocumentScreen(model: model) { Task { await self.closeDrawing() } }
                 let controller = UIHostingController(rootView: screen.devStyle(AppStyle.store, requested: nil))
                 controller.modalPresentationStyle = .fullScreen

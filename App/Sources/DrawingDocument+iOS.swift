@@ -83,7 +83,11 @@
             updateChangeCount(model.session.hasUnsavedChanges ? .done : .cleared)
         }
 
-        func saveNow() { save(to: fileURL, for: .forOverwriting) { _ in } }
+        func saveNow() {
+            save(to: fileURL, for: .forOverwriting) { [weak self] success in
+                MainActor.assumeIsolated { if success { self?.model?.noteSave(isExplicit: true) } }
+            }
+        }
 
         // MARK: Saving
 
@@ -119,7 +123,9 @@
         private func finishSave(_ success: Bool) {
             guard let request = pendingSave else { return }
             pendingSave = nil
-            model?.endSave(request, error: success ? nil : lastError ?? CocoaError(.fileWriteUnknown))
+            let error = success ? nil : lastError ?? CocoaError(.fileWriteUnknown)
+            model?.endSave(request, error: error)
+            model?.noteSave(isExplicit: false, error: error)
             sessionDidChange()
             checkDisk()
         }

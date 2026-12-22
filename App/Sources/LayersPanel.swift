@@ -1,6 +1,7 @@
 import DevDrawCore
 import DevStyleKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The layers of the page, foremost first. It is below the inspector or floats on its own.
 struct LayersPanel: View {
@@ -9,6 +10,9 @@ struct LayersPanel: View {
     @State private var renamed: String?
     @State private var name = ""
     @State private var asksToDelete = false
+    @State private var listHeight: CGFloat = 0
+    /// The row that a dragged layer would go above.
+    @State private var dropPlace: Int?
     @FocusState private var isNaming: Bool
     #if os(iOS)
         /// Lets taps add to the picked layers, for a screen without a Shift key.
@@ -21,7 +25,11 @@ struct LayersPanel: View {
         VStack(spacing: 0) {
             header
             ScrollView {
-                VStack(spacing: 1) { ForEach(layers.reversed(), content: row) }.padding(6)
+                VStack(spacing: 1) { ForEach(layers.reversed(), content: row) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+                    .overlay(alignment: .top) { dropLine }
+                    .onDrop(of: [.layer], delegate: LayerDrop(model: model, height: listHeight, place: $dropPlace))
+                    .padding(6)
             }
             theme.color("border").frame(height: 1)
             buttons
@@ -80,6 +88,14 @@ struct LayersPanel: View {
 
     // MARK: Rows
 
+    /// Shows where a dragged layer would go.
+    @ViewBuilder private var dropLine: some View {
+        if let dropPlace, !layers.isEmpty {
+            Capsule().fill(theme.color("accent")).frame(height: 3).offset(y: listHeight * Double(dropPlace) / Double(layers.count) - 1.5)
+                .allowsHitTesting(false)
+        }
+    }
+
     /// While objects are selected, the layers they are on are filled in, and the layers picked in the list have an outline.
     private func row(_ layer: DrawingLayer) -> some View {
         let isActive = layer.id == model.activeLayer.id, isPicked = model.selectedLayers.contains(layer.id)
@@ -101,7 +117,7 @@ struct LayersPanel: View {
                     .contentShape(.rect)
                     .onTapGesture(count: 2) { startNaming(layer) }
                     .simultaneousGesture(TapGesture().onEnded { pick(layer) })
-                    .help("\(layer.name). Double-click to rename. New objects go to the layer with the pencil.")
+                    .help("\(layer.name). Double-click to rename, or drag to change the order. New objects go to the layer with the pencil.")
                     .accessibilityAddTraits(isFilled ? [.isButton, .isSelected] : .isButton)
             }
             Text(count, format: .number).font(.callout).monospacedDigit().foregroundStyle(theme.color("muted")).padding(.horizontal, 4)
@@ -113,6 +129,11 @@ struct LayersPanel: View {
         .frame(minHeight: Self.size + 6)
         .background(isFilled ? theme.color("accent").opacity(isActive || !used.isEmpty ? 0.22 : 0.12) : .clear, in: .rect(cornerRadius: 6))
         .overlay { if !used.isEmpty, isPicked { RoundedRectangle(cornerRadius: 6).strokeBorder(theme.color("accent").opacity(0.5)) } }
+        .contentShape(.rect)
+        .onDrag {
+            LayerDrag.current = LayerDrag(model: ObjectIdentifier(model), layer: layer.id)
+            return NSItemProvider(item: Data() as NSData, typeIdentifier: UTType.layer.identifier)
+        }
         .contextMenu {
             Button("Rename…") { startNaming(layer) }
             Button("Move Selection Here") { model.perform(.object(.moveToLayer(layer.id))) }.disabled(!model.canPerform(.moveToLayer(layer.id)))
@@ -158,6 +179,52 @@ struct LayersPanel: View {
     }
 
     private func delete() { if objectCount > 0 { asksToDelete = true } else { model.deleteLayers() } }
+}
+
+extension UTType {
+    /// A layer that is dragged within its list. No other app understands it.
+    static let layer = UTType(exportedAs: "com.jsglazer.dev-draw.layer")
+}
+
+/// The layer that is being dragged. A drag that ends elsewhere is never reported, so it also says from which drawing it is.
+@MainActor
+private struct LayerDrag {
+    static var current: LayerDrag?
+    let model: ObjectIdentifier
+    let layer: String
+}
+
+private struct LayerDrop: DropDelegate {
+    let model: DocumentModel
+    let height: CGFloat
+    @Binding var place: Int?
+
+    private var layer: String? {
+        guard let drag = LayerDrag.current, drag.model == ObjectIdentifier(model),
+              model.page.allLayers.contains(where: { $0.id == drag.layer }) else { return nil }
+        return drag.layer
+    }
+
+    private func place(_ info: DropInfo) -> Int {
+        let count = model.page.allLayers.count
+        return height > 0 ? min(count, max(0, Int((info.location.y / height * Double(count)).rounded()))) : 0
+    }
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.layer]) && layer != nil }
+    func dropEntered(info: DropInfo) { place = place(info) }
+    func dropExited(info _: DropInfo) { place = nil }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        place = place(info)
+        return DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { (place, LayerDrag.current) = (nil, nil) }
+        guard let layer else { return false }
+        model.moveLayer(layer, above: place(info))
+        return true
+    }
 }
 
 #if os(iOS)

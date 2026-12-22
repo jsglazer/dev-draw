@@ -131,7 +131,7 @@ struct DataLinkTests {
     }
 
     @Test("Links that could never work are reported", arguments: [
-        (#"{"alias": "a", "path": "/etc/a.csv"}"#, "must be relative"), (#"{"alias": "a", "path": "a.txt"}"#, "Only .csv and .json"),
+        (#"{"alias": "a", "path": "/etc/a.csv"}"#, "must be relative"), (#"{"alias": "a", "path": "a.txt"}"#, "Only .csv, .json and .jsonc"),
         (#"{"alias": "a", "path": "a.csv", "queries": [{"name": "q", "query": "x WHERE"}]}"#, "a.q"),
     ])
     func badLink(link: String, message: String) {

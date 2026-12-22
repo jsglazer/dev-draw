@@ -94,6 +94,13 @@ struct FieldReader {
 
     mutating func flag(_ key: String, default fallback: Bool) -> Bool { optional(key, default: fallback, expecting: "true or false") { $0.bool } }
 
+    /// The name of an object, or nil if it has none.
+    mutating func name() -> String? {
+        optional("name", default: nil, expecting: "a text of at most \(DrawingLimits.maxName) characters") { value -> String?? in
+            value.string.flatMap { $0.isEmpty || $0.utf16.count > DrawingLimits.maxName ? nil : .some($0) }
+        }
+    }
+
     /// The name of a group, or nil if the object is in none.
     mutating func group() -> String? {
         optional("group", default: nil, expecting: "a name in quotes") { value -> String?? in value.string.flatMap { $0.isEmpty ? nil : .some($0) } }

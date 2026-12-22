@@ -10,11 +10,7 @@ public struct SVGPicture: Equatable, Sendable {
 
     /// Nil if the data is not an SVG file, or has no size.
     public init?(_ bytes: Data) {
-        let tree = SVGTree()
-        let parser = XMLParser(data: bytes)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = tree
-        guard parser.parse(), let root = tree.root, root.localName == "svg", let box = Self.box(of: root) else { return nil }
+        guard let root = SVGTree.root(of: bytes), let box = Self.box(of: root) else { return nil }
         // The height follows the drawing's own proportions, so a field's place is the same fraction of both.
         width = (Self.length(root.attributes["width"]) ?? box.width).rounded(.up)
         height = max(1, (width * box.height / box.width).rounded())
@@ -28,7 +24,7 @@ public struct SVGPicture: Equatable, Sendable {
         data = Data(root.xml.utf8)
     }
 
-    private static func box(of root: SVGNode) -> CGRect? {
+    static func box(of root: SVGNode) -> CGRect? {
         let numbers = SVGFieldFinder.numbers(root.attributes["viewBox"] ?? "")
         if numbers.count == 4, numbers[2] > 0, numbers[3] > 0 { return CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]) }
         guard let width = length(root.attributes["width"]), let height = length(root.attributes["height"]) else { return nil }
@@ -47,7 +43,7 @@ public struct SVGPicture: Equatable, Sendable {
 }
 
 /// An element of an SVG file.
-private final class SVGNode {
+final class SVGNode {
     enum Content { case node(SVGNode), text(SVGText) }
 
     let name: String
@@ -78,16 +74,26 @@ private final class SVGNode {
     }
 }
 
-private final class SVGText {
+final class SVGText {
     var value: String
     init(_ value: String) { self.value = value }
 }
 
-private final class SVGTree: NSObject, XMLParserDelegate {
+final class SVGTree: NSObject, XMLParserDelegate {
     private(set) var root: SVGNode?
     private var open: [SVGNode] = []
     /// No real picture is nested this deep, and going through it could exhaust the stack.
     private static let maxDepth = 500
+
+    /// The `svg` element of a file, or nil if the data is not an SVG file.
+    static func root(of bytes: Data) -> SVGNode? {
+        let tree = SVGTree()
+        let parser = XMLParser(data: bytes)
+        parser.shouldResolveExternalEntities = false
+        parser.delegate = tree
+        guard parser.parse(), let root = tree.root, root.localName == "svg" else { return nil }
+        return root
+    }
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI _: String?, qualifiedName _: String?, attributes: [String: String]) {
         guard open.count < Self.maxDepth else { return parser.abortParsing() }
@@ -102,7 +108,7 @@ private final class SVGTree: NSObject, XMLParserDelegate {
 }
 
 /// Finds the texts with placeholders, and where they are on the picture. It knows attributes and `style`, not style sheets.
-private struct SVGFieldFinder {
+struct SVGFieldFinder {
     struct State {
         var transform = CGAffineTransform.identity
         var size = 16.0
@@ -173,7 +179,7 @@ private struct SVGFieldFinder {
         let matrix = state.transform, scale = abs(matrix.a * matrix.d - matrix.b * matrix.c).squareRoot()
         fields.append(ImageField(
             text: text, place: DrawingPoint(x: (point.x - box.minX) / box.width, y: (point.y - box.minY) / box.height), size: state.size * scale / box.height,
-            alignment: state.anchor == "middle" ? .center : state.anchor == "end" ? .right : .left, color: Self.color(state.fill),
+            alignment: state.anchor == "middle" ? .center : state.anchor == "end" ? .right : .left, color: SVGColor.color(state.fill) ?? .black,
             isBold: state.weight == "bold" || (Int(state.weight) ?? 0) >= 600,
         ))
     }
@@ -198,7 +204,8 @@ private struct SVGFieldFinder {
         return state
     }
 
-    private static func matrix(_ text: String) -> CGAffineTransform {
+    // swiftlint:disable:next cyclomatic_complexity
+    static func matrix(_ text: String) -> CGAffineTransform {
         var result = CGAffineTransform.identity
         for step in text.split(separator: ")") {
             let parts = step.split(separator: "(", maxSplits: 1)
@@ -209,6 +216,8 @@ private struct SVGFieldFinder {
             case ("scale", 1...): CGAffineTransform(scaleX: n[0], y: n.count > 1 ? n[1] : n[0])
             case ("rotate", 3...): CGAffineTransform(translationX: n[1], y: n[2]).rotated(by: n[0] * .pi / 180).translatedBy(x: -n[1], y: -n[2])
             case ("rotate", 1...): CGAffineTransform(rotationAngle: n[0] * .pi / 180)
+            case ("skewX", 1): CGAffineTransform(a: 1, b: 0, c: tan(n[0] * .pi / 180), d: 1, tx: 0, ty: 0)
+            case ("skewY", 1): CGAffineTransform(a: 1, b: tan(n[0] * .pi / 180), c: 0, d: 1, tx: 0, ty: 0)
             case ("matrix", 6): CGAffineTransform(a: n[0], b: n[1], c: n[2], d: n[3], tx: n[4], ty: n[5])
             default: nil
             }
@@ -216,23 +225,5 @@ private struct SVGFieldFinder {
             if let next { result = next.concatenating(result) }
         }
         return result
-    }
-
-    private static func color(_ text: String) -> RGBA {
-        let text = text.trimmingCharacters(in: .whitespaces).lowercased()
-        if text.hasPrefix("#") {
-            let digits = text.dropFirst()
-            return RGBA(hex: digits.count == 3 ? "#" + digits.map { "\($0)\($0)" }.joined() : text) ?? .black
-        }
-        if text.hasPrefix("rgb(") {
-            let parts = numbers(String(text.dropFirst(4)).replacing(")", with: ""))
-            if parts.count == 3 { return RGBA(red: min(1, parts[0] / 255), green: min(1, parts[1] / 255), blue: min(1, parts[2] / 255)) }
-        }
-        let names = [
-            "white": "#FFFFFF", "red": "#FF0000", "green": "#008000", "blue": "#0000FF", "yellow": "#FFFF00", "orange": "#FFA500", "purple": "#800080",
-            "gray": "#808080", "grey": "#808080", "silver": "#C0C0C0", "navy": "#000080", "teal": "#008080", "maroon": "#800000", "lime": "#00FF00",
-            "darkgray": "#A9A9A9", "darkgrey": "#A9A9A9", "lightgray": "#D3D3D3", "lightgrey": "#D3D3D3",
-        ]
-        return names[text].flatMap(RGBA.init(hex:)) ?? .black
     }
 }

@@ -45,6 +45,7 @@ struct ToolStrip: View {
                 button(ObjectAction.delete.title, isOn: false) { model.perform(.delete) } icon: { Image(systemName: ObjectAction.delete.symbol) }
                     .disabled(model.selection.isEmpty)
                 divider
+                button(.importPictures, isOn: false) { Image(systemName: "photo.badge.arrow.down") }
                 button(.look, isOn: false) { Image(systemName: "paintpalette") }
                 button(.toggleGrid, isOn: model.preferences.usesGrid) { Image(systemName: "grid") }
             }

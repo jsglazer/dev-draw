@@ -54,6 +54,17 @@ public enum DrawingObject: Equatable, Sendable, Identifiable {
         set { change({ $0.stroke = newValue }, { $0.stroke = newValue }) }
     }
 
+    /// What the user calls it. Nil if it has no name of its own.
+    public var name: String? {
+        get {
+            switch self {
+            case let .shape(shape): shape.name
+            case let .connector(connector): connector.name
+            }
+        }
+        set { change({ $0.name = newValue }, { $0.name = newValue }) }
+    }
+
     /// Objects of a page with the same group name are selected together.
     public var group: String? {
         get {
@@ -132,6 +143,8 @@ public struct Stroke: Equatable, Sendable {
 
 public struct DrawingShape: Equatable, Sendable, Identifiable {
     public let id: String
+    /// What the user calls it. It is not drawn.
+    public var name: String?
     public let kind: ShapeKind
     /// The frame before rotation, in points. `y` points down.
     public var x, y, width, height: Double
@@ -250,6 +263,8 @@ public struct ShapeImage: Hashable, Sendable {
 /// A line between two ends, each on a shape or at a fixed point.
 public struct Connector: Equatable, Sendable, Identifiable {
     public let id: String
+    /// What the user calls it. It is not drawn.
+    public var name: String?
     public var from, to: ConnectorEnd
     /// Bend points between the two ends.
     public var points: [DrawingPoint] = []
@@ -332,6 +347,8 @@ enum DrawingLimits {
     static let maxPoints = 5000
     /// Texts on one picture.
     static let maxFields = 100
+    /// Characters of the name of an object.
+    static let maxName = 200
 }
 
 public extension Drawing {

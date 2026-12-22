@@ -13,7 +13,6 @@ final class ImageLibrary {
         let version: [Date?]
         var id: String { url.lastPathComponent }
         var name: String { url.deletingPathExtension().lastPathComponent }
-        var isSVG: Bool { url.pathExtension.lowercased() == "svg" }
     }
 
     /// A picture that is ready for a drawing.
@@ -43,7 +42,7 @@ final class ImageLibrary {
     static let shared = ImageLibrary(defaults: .standard)
     static let extensions = ["jpg", "jpeg", "png", "svg"]
     private static let key = "imageLibrary"
-    private static let maxSize = 12 * 1024 * 1024
+    nonisolated static let maxSize = 12 * 1024 * 1024
 
     private(set) var folder: URL?
     private(set) var items: [Item] = []
@@ -144,24 +143,23 @@ final class ImageLibrary {
             guard let data = Self.contents(of: item.url) else { throw Problem.unreadable(name) }
             return (data, Self.contents(of: Self.fieldFile(of: item.url)))
         }.value
-        let added = list.flatMap { ImageFieldFile.read($0) } ?? []
-        guard data.count <= Self.maxSize else { throw Problem.notAPicture(name) }
-        let picture: Picture
-        if item.isSVG {
-            guard let svg = SVGPicture(data) else { throw Problem.notAPicture(name) }
-            let shown = Self.shownSize(svg.width, svg.height)
-            guard let png = await SVGRaster.png(of: svg.data, width: shown.width, height: shown.height), let image = ShapeImage(
-                format: .png,
-                bytes: [UInt8](png),
-            )
-            else { throw Problem.notAPicture(name) }
-            picture = Picture(image: image, width: shown.width, height: shown.height, ownFields: svg.fields, addedFields: added)
-        } else {
-            guard let (image, width, height) = PictureImport.picture(from: data) else { throw Problem.notAPicture(name) }
-            picture = Picture(image: image, width: width, height: height, ownFields: [], addedFields: added)
-        }
+        var picture = try await Self.picture(from: data, name: name)
+        picture.addedFields = list.flatMap { ImageFieldFile.read($0) } ?? []
         pictures[item] = picture
         return picture
+    }
+
+    /// An SVG or any other picture, ready for a drawing.
+    static func picture(from data: Data, name: String) async throws -> Picture {
+        guard data.count <= maxSize else { throw Problem.notAPicture(name) }
+        if let (image, width, height) = PictureImport.picture(from: data) {
+            return Picture(image: image, width: width, height: height, ownFields: [], addedFields: [])
+        }
+        guard let svg = SVGPicture(data) else { throw Problem.notAPicture(name) }
+        let shown = shownSize(svg.width, svg.height)
+        guard let png = await SVGRaster.png(of: svg.data, width: shown.width, height: shown.height), let image = ShapeImage(format: .png, bytes: [UInt8](png))
+        else { throw Problem.notAPicture(name) }
+        return Picture(image: image, width: shown.width, height: shown.height, ownFields: svg.fields, addedFields: [])
     }
 
     private static func shownSize(_ width: Double, _ height: Double) -> (width: Double, height: Double) {
@@ -169,7 +167,7 @@ final class ImageLibrary {
         return (max(1, (width * scale).rounded()), max(1, (height * scale).rounded()))
     }
 
-    private nonisolated static func contents(of url: URL) -> Data? {
+    nonisolated static func contents(of url: URL) -> Data? {
         var data: Data?
         NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: nil) { data = try? Data(contentsOf: $0) }
         return data
@@ -256,7 +254,10 @@ extension DocumentModel {
             let count = page.objects.count
             addCentered([.shape(shape)], at: point)
             // If the layer is locked, the status bar says so instead.
-            if page.objects.count > count { note("Insert \(item.name)") }
+            if page.objects.count > count {
+                note("Insert \(item.name)")
+                remember("Insert", on: selection)
+            }
             return nil
         } catch {
             note(error.localizedDescription)
