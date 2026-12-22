@@ -1,8 +1,10 @@
 # DevDraw
 
+[![GitHub release](https://img.shields.io/github/v/release/jsglazer/dev-draw?logo=github)](https://github.com/jsglazer/dev-draw/releases) [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/jsglazer/dev-draw/blob/main/LICENSE) [![Made with Claude](https://img.shields.io/badge/Made_with-Claude-D97756?logo=anthropic)](https://claude.ai)
+
 A drawing app for Mac and iPad in which every label is Markdown with LaTeX math. It is native Swift, without JavaScript. The only web view reads SVG files for the image library on iPad.
 
-**Status: milestone 4 of 6, variables, with page setup, units and shortcuts.** You can draw, connect, arrange and export on Mac and iPad, and fill labels with values from data files. On iPhone you can view, reload data and export.
+**Status: milestone 4 of 6.** You can draw, connect, arrange, print and export on Mac and iPad, import pictures and SVG files, and fill labels and pictures with values from data files. On iPhone you can view, reload data and export.
 
 ## What works now
 
@@ -13,6 +15,7 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 - A polygon's corners snap onto the corners and outlines of other shapes, so it can be drawn against them. An open line that starts or ends on the loose end of another open line joins it, and ending on that line's other end closes it.
 - Edit Nodes (the tool after Select) moves the corners of polygons, rectangles, diamonds, triangles, parallelograms and ellipses. A shape that is not a polygon becomes one with the same look. Drag a midpoint handle to add a corner, and drop a corner on its neighbour to remove it.
 - Merge shapes started at a corner, next to Grid and Snap to shapes and off at first: a shape or polygon drawn from another shape's corner, or on two of its corners, merges into that shape. A polygon can also end on the shape instead of where it began. Only the outer edge is kept, and the shape keeps its looks and connections.
+- Merge, in the menu of the selected objects, joins shapes that touch or overlap into one with a single outer edge, unless that would leave a hole. Unmerge brings the original shapes back.
 - Select one or several objects, move, resize, rotate, group, align, distribute, and change which is in front.
 - Objects snap to the grid and to the edges and centres of others, and guides show what they line up with.
 - Connectors stay attached when a shape moves, at a fixed point or to the whole shape. An end dropped on a shape's centre attaches to the whole shape and uses the side that the straight line toward the other end passes through, so it changes side as shapes move. While you drag an end, a shape shows its connection points and a centre target. Connectors run straight, at right angles or curved, and can have bends and a label.
@@ -26,6 +29,7 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 - Import PNG, JPEG and SVG files with File → Import Pictures… or the button in the tool strip, by dragging them onto the page from Finder or Files, or by pasting files copied in Finder. A PNG or JPEG is placed on the page to draw on; its pixels are not edited.
 - An imported SVG becomes shapes that can be edited: rectangles, ellipses, lines, paths, pictures and texts, in one group. DevDraw has no gradients, filters, masks or clipping, so gradients and patterns become one plain colour and the rest is left out. The status bar says what was simplified. A path with holes gets its line as separate paths. An SVG with more than 3000 parts comes in as a picture, and so does one inserted from the image library, where its data fields keep working.
 - What you paste, import or insert from the library lands in the middle of what is on screen, or where you drop it. Objects copied in DevDraw go beside the original if that is on screen.
+- Image library: choose a folder in the settings or in the Library tab, and its JPEG, PNG and SVG files are there for every drawing. Double-click a picture or drag it to the page. A picture can have data fields, see [Linking library shapes to data](#linking-library-shapes-to-data).
 - Paste from draw.io: copy one or many pictures in draw.io and paste them here. They keep their sizes and places to each other and land in the middle of the screen. Text boxes come along, and a picture's label becomes a text box under it, grouped with it. Other draw.io shapes and lines are left out.
 
 | | Mac | iPad |
@@ -39,6 +43,7 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 
 **Layers, tabs and the status bar**
 
+- Layers can be hidden, locked, left out of prints and exports, renamed, merged and deleted. The list shows how many objects each has and is in the sidebar or a window of its own. New objects go to the layer with the pencil.
 - Drag a layer in the list to change the order. If several are picked, dragging one of them moves them all.
 - On the Mac, drawings open as tabs of one window, and the plus button beside the tabs starts a new one. Drag a tab out to get a window of its own.
 - The status bar shows the history on the left: each command with the object it was for, and also saving, exporting, printing, linking data and changes loaded from disk. Saves that happen by themselves are left out unless one fails. On the right are the selected object, its name and the last thing done to it, such as "Router 1 (Rectangle): Resize".
@@ -80,10 +85,10 @@ These work while nothing is selected. With an object selected, typing writes int
 - DevDraw reads only `.csv`, `.json` and `.jsonc` files that you have chosen, or that are in a folder you have allowed, on that device. A drawing from someone else cannot make it read anything else.
 - Links are relative to the drawing, so keep the data near it. Then one "Allow a Folder…" on each device is enough.
 
-**Export**
+**Export and print**
 
-- PNG, PDF and SVG, with or without a background. Text and equations are outlines in PDF and SVG, so they look the same everywhere and need no fonts. Pictures and emoji are images; SVG embeds them.
-- The picture is cut to the drawing, or shows the whole page if it has a size.
+- PNG, JPEG, PDF and SVG. All but JPEG can leave out the background. Text and equations are outlines in PDF and SVG, so they look the same everywhere and need no fonts. Pictures and emoji are images; SVG embeds them.
+- The area is everything that is drawn, the selection, what is on screen, or the whole page if it has a size. Printing has the same choices.
 
 **Files**
 
@@ -159,7 +164,7 @@ It exits with 0 if there are no errors (warnings are allowed), 1 if there are er
 swift run devdraw render drawing.devdraw -o drawing.svg
 ```
 
-The output's extension chooses PNG, PDF or SVG. `--transparent` leaves out the background, `--whole-page` shows the whole page instead of cutting the picture to the drawing, `--scale N` sets the size of a PNG and `--page ID` picks a page. Variables get the values that are stored in the drawing; data files are never opened. It opens no window and writes only the output file. The exit codes are those of `check`.
+The output's extension (`.png`, `.jpg`, `.pdf` or `.svg`) chooses the format. `--transparent` leaves out the background except in a JPEG, `--whole-page` shows the whole page instead of cutting the picture to the drawing, `--scale N` sets the size of a PNG or JPEG and `--page ID` picks a page. Variables get the values that are stored in the drawing; data files are never opened. It opens no window and writes only the output file. The exit codes are those of `check`.
 
 ## Planned
 
