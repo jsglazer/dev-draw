@@ -21,6 +21,8 @@
         private var settings: NSWindow?
 
         func applicationWillFinishLaunching(_: Notification) {
+            // The first controller made becomes the shared one.
+            _ = DocumentController()
             // Claude and other programs should soon see what was typed here.
             NSDocumentController.shared.autosavingDelay = 3
             NSApp.mainMenu = MainMenu.make()
@@ -46,6 +48,8 @@
 
         /// The plus button beside the tabs. A new drawing opens as a tab.
         @objc func newWindowForTab(_: Any?) { NSDocumentController.shared.newDocument(nil) }
+
+        @objc func showOpenPanel(_ sender: Any?) { NSDocumentController.shared.openDocument(sender) }
 
         @objc func showSettings(_: Any?) {
             if settings == nil {

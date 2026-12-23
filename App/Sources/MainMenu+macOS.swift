@@ -55,11 +55,12 @@
             ])
         }
 
-        /// AppKit adds Open Recent by itself.
         private static func file() -> NSMenu {
             menu("File", [
                 item("New", "newDocument:", "n"),
-                item("Open…", "openDocument:", "o"),
+                // Not `openDocument:`, or AppKit adds an Open Recent of its own beside this one.
+                item("Open…", "showOpenPanel:", "o"),
+                submenu(RecentMenu.make()),
                 .separator(),
                 item("Close", "performClose:", "w"),
                 item("Save…", "saveDocument:", "s"),
