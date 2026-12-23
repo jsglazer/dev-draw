@@ -74,6 +74,7 @@ final class EditingUITests: XCTestCase {
         app.typeText("Router 1\n")
         XCTAssertEqual(app.staticTexts["object-type"].firstMatch.label, "Router 1 (Rectangle): Rename")
         XCTAssertTrue(app.staticTexts["Perimeter"].firstMatch.exists && app.staticTexts["Area"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["object-perimeter"].firstMatch.exists && app.staticTexts["object-area"].firstMatch.exists)
         XCTAssertTrue(app.buttons["Import Pictures…"].firstMatch.exists)
         keepScreenshot("4a-name")
 
@@ -91,7 +92,8 @@ final class EditingUITests: XCTestCase {
         at(0.6, 0.2).tap()
         XCTAssertTrue(app.buttons["Move to Layer"].firstMatch.waitForNonExistence(timeout: 5))
 
-        app.buttons["Layers"].firstMatch.tap()
+        // A wide window shows them from the start.
+        if !app.buttons["New Layer"].firstMatch.exists { app.buttons["Layers"].firstMatch.tap() }
         XCTAssertTrue(app.buttons["New Layer"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["New Layer"].firstMatch.tap()
         XCTAssertEqual(app.staticTexts["last-command"].firstMatch.label, "New Layer")

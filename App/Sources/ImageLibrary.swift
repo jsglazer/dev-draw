@@ -255,7 +255,7 @@ extension DocumentModel {
             addCentered([.shape(shape)], at: point)
             // If the layer is locked, the status bar says so instead.
             if page.objects.count > count {
-                note("Insert \(item.name)")
+                note(described("Insert \(item.name)", on: selection))
                 remember("Insert", on: selection)
             }
             return nil

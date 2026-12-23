@@ -224,9 +224,7 @@ private struct ObjectSection: View {
                 .help("What the status bar calls it. It is not drawn.")
                 .accessibilityIdentifier("object-name")
             if let measure = model.page.measurement(of: object) {
-                let unit = model.preferences.unit
-                LabeledContent(measure.area == nil ? "Length" : "Perimeter", value: unit.text(length: measure.length)).textSelection(.enabled)
-                if let area = measure.area { LabeledContent("Area", value: unit.text(area: area)).textSelection(.enabled) }
+                ForEach(measure.rows(in: model.preferences.unit), id: \.name) { LabeledContent($0.name, value: $0.value).textSelection(.enabled) }
             }
         }
     }

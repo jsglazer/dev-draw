@@ -37,7 +37,7 @@ extension DocumentModel {
     func link(_ id: DrawingObject.ID, to row: (ImageRow, DataSource)?) -> String? {
         do throws(DataError) {
             try perform(session.drawing.linking(id, to: row))
-            note(row == nil ? "Unlink Picture" : "Link Picture to Data")
+            note(row == nil ? "Unlink Picture" : "Link Picture to Data", on: [id])
             return nil
         } catch { return error.message }
     }

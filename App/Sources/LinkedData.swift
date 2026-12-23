@@ -213,7 +213,7 @@ extension DocumentModel {
             note("Insert \(key)", on: [id])
         } else {
             paste(text)
-            note("Insert \(key)")
+            note(described("Insert \(key)", on: selection))
             remember("Insert", on: selection)
         }
     }

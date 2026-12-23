@@ -68,7 +68,8 @@ enum ObjectAction: Hashable {
 
     /// What the history calls it.
     var name: String { self == .duplicate ? "Duplicate" : title.replacing("…", with: "") }
-    fileprivate var isAboutSelection: Bool { self != .paste && self != .selectAll }
+    /// A dialog that is cancelled did nothing, and what was pasted has no name before, so these are noted at the end.
+    fileprivate var speaksForItself: Bool { self == .exportSelection || self == .moveToNewLayer || self == .paste }
 
     var symbol: String {
         switch self {
@@ -216,8 +217,7 @@ extension DocumentModel {
     // swiftlint:disable:next cyclomatic_complexity
     func perform(_ action: ObjectAction) {
         endEditing()
-        // A dialog that is cancelled did nothing, so these say it themselves at the end.
-        if action != .exportSelection, action != .moveToNewLayer { note(action.isAboutSelection ? described(action.name, on: selection) : action.name) }
+        if !action.speaksForItself { note(action == .selectAll ? action.name : described(action.name, on: selection)) }
         let old = session.drawing
         // After pasting or merging, the selection is what came of it.
         defer { if session.drawing != old { remember(action.name, on: selection) } }
@@ -226,7 +226,9 @@ extension DocumentModel {
         case .cut:
             copySelection()
             perform(page.removing(selection))
-        case .paste: pasteFromClipboard()
+        case .paste:
+            pasteFromClipboard()
+            if session.drawing != old { note(described(action.name, on: selection)) }
         case .duplicate: add(page.copies(of: selection), keepsLayers: true, x: 20, y: 20)
         case .delete: perform(page.removing(selection))
         case .selectAll:
@@ -268,8 +270,7 @@ extension DocumentModel {
 
     /// The picture that is selected, if it is the only thing that is.
     var selectedPicture: DrawingShape? {
-        guard selection.count == 1, let shape = selection.first.flatMap(shape), shape.image != nil else { return nil }
-        return shape
+        selection.count == 1 ? selection.first.flatMap(shape).flatMap { $0.image == nil ? nil : $0 } : nil
     }
 
     private func arranging(_ action: ObjectAction) -> [EditCommand] {

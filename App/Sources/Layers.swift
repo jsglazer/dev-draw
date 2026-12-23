@@ -46,7 +46,7 @@ extension DocumentModel {
         func add(_ next: (Page) -> [EditCommand]) { if let page = session.drawing.applying(all).pages.first { all += next(page) } }
         if !name.isEmpty { add { $0.changingLayers([id]) { $0.name = name } } }
         add { $0.moving(selection, toLayer: id) }
-        change("Move to New Layer", all)
+        change("Move to New Layer", all, on: selection)
         remember("Move to New Layer", on: selection)
         pickLayer(id)
     }
@@ -99,13 +99,14 @@ extension DocumentModel {
         if let next { pickLayer(next.id) }
     }
 
-    private func change(_ name: String, _ commands: [EditCommand]) {
+    /// - Parameter ids: the objects it is about, if it is not only about layers.
+    private func change(_ name: String, _ commands: [EditCommand], on ids: Set<DrawingObject.ID> = []) {
         guard !commands.isEmpty else { return }
         // What is being written or drawn belongs to the layers as they are now.
         endEditing()
         finishPolygon()
         perform(commands)
-        note(name)
+        note(described(name, on: ids))
     }
 
     /// Says why nothing can be added to the active layer, if that is so.

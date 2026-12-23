@@ -86,7 +86,7 @@
             let window = try #require(document.windowControllers.first?.window)
             window.orderFront(nil)
             model.addLayer()
-            model.perform(.showLayers)
+            #expect(model.layersPlace == .sidebar && model.showsInspector, "they are there from the start")
             try await Task.sleep(for: .milliseconds(400))
             if let view = window.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                 view.cacheDisplay(in: view.bounds, to: picture)
@@ -133,7 +133,7 @@
             #expect(model.lastCommand == "Open “drawing”")
             model.setText("mine", height: 0, of: "a")
             #expect(await autosave() == nil)
-            #expect(model.lastCommand == "Edit Text: Rectangle")
+            #expect(model.lastCommand == "Edit Text: a")
             #expect(await save() == nil)
             #expect(model.lastCommand.hasPrefix("Save “drawing” ("))
             let new = folder.url.appending(path: "plan.devdraw")

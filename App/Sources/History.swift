@@ -31,19 +31,34 @@ extension DocumentModel {
     }
 
     func described(_ command: String, on ids: Set<DrawingObject.ID>) -> String {
-        let objects = page.objects.filter { ids.contains($0.id) }
-        guard let first = objects.first else { return command }
-        let what = objects.count == 1 ? first.title : "\(objects.count) objects"
-        return command + (command.contains(" ") ? ": " : " ") + what
+        Self.described(command, page.objects.filter { ids.contains($0.id) })
+    }
+
+    /// Such as "Delete rectangle-2" or "Align Left: Router 1, ellipse-1". Of many objects it names the first three.
+    private static func described(_ command: String, _ objects: [DrawingObject]) -> String {
+        guard !objects.isEmpty else { return command }
+        let names = objects.prefix(3).map(\.title).joined(separator: ", "), others = objects.count - 3
+        return command + (command.contains(" ") ? ": " : " ") + names + (others > 0 ? " and \(others) more" : "")
+    }
+
+    /// Shows a command with whatever it changed, added or removed anywhere in the drawing, such as "Undo rectangle-2".
+    func note(_ command: String, since old: Drawing) {
+        let objects = session.drawing.pages.flatMap(\.objects), ids = Set(objects.map(\.id))
+        let changed = changes(since: old), removed = old.pages.flatMap(\.objects).filter { !ids.contains($0.id) }
+        note(Self.described(command, changed + removed))
+        remember(command, on: Set(changed.map(\.id)))
     }
 
     /// Remembers the last thing done to objects, which the status bar shows when one of them is selected.
     func remember(_ action: String, on ids: Set<DrawingObject.ID>) { for id in ids { lastActions[id] = action } }
 
     /// Remembers what changed something, for changes that can be anywhere in the drawing.
-    func remember(_ action: String, since old: Drawing) {
+    func remember(_ action: String, since old: Drawing) { remember(action, on: Set(changes(since: old).map(\.id))) }
+
+    /// The objects that are new or not as they were.
+    private func changes(since old: Drawing) -> [DrawingObject] {
         let before = Dictionary(old.pages.flatMap(\.objects).map { ($0.id, $0) }) { first, _ in first }
-        remember(action, on: Set(session.drawing.pages.flatMap(\.objects).filter { before[$0.id] != $0 }.map(\.id)))
+        return session.drawing.pages.flatMap(\.objects).filter { before[$0.id] != $0 }
     }
 
     /// - Parameter isExplicit: the user asked for it. A save that happens by itself is only worth a line if it fails.
@@ -70,8 +85,8 @@ extension DocumentModel {
 }
 
 extension DrawingObject {
-    /// Its own name, or else what kind of object it is.
-    var title: String { name ?? kindName }
+    /// Its own name, or else its ID, such as "rectangle-2". The kind alone would not say which one it is.
+    var title: String { name ?? id }
 
     var kindName: String {
         switch self {
@@ -86,6 +101,20 @@ extension DrawingObject {
     }
 }
 
+extension ShapeMeasure {
+    struct Row: Equatable {
+        let name: String
+        let value: String
+    }
+
+    /// What it says in the inspector and the status bar.
+    func rows(in unit: MeasureUnit) -> [Row] {
+        let length = unit.text(length: length)
+        guard let area else { return [Row(name: "Length", value: length)] }
+        return [Row(name: "Perimeter", value: length), Row(name: "Area", value: unit.text(area: area))]
+    }
+}
+
 /// What the status bar says about the selection.
 struct SelectionInfo: Equatable {
     let type: String
@@ -96,6 +125,8 @@ struct SelectionInfo: Equatable {
     private(set) var name: String?
     /// The last thing done to it since the drawing was opened.
     private(set) var action: String?
+    /// The perimeter and area of a single object, or its length. Empty for a text.
+    private(set) var measures: [ShapeMeasure.Row] = []
 
     /// Such as "Router 1 (Rectangle): Resize".
     var title: String { (name.map { "\($0) (\(type))" } ?? type) + (action.map { ": \($0)" } ?? "") }
@@ -112,6 +143,7 @@ struct SelectionInfo: Equatable {
         if objects.count == 1 {
             type = objects[0].kindName
             (id, name, action) = (objects[0].id, objects[0].name, model.lastActions[objects[0].id])
+            measures = page.measurement(of: objects[0])?.rows(in: model.preferences.unit) ?? []
         } else {
             let kinds = Dictionary(grouping: objects.map(\.kindName)) { $0 }.map { (name: $0.key, count: $0.value.count) }
                 .sorted { ($1.count, $0.name) < ($0.count, $1.name) }

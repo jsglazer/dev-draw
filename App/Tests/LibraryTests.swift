@@ -85,7 +85,7 @@ struct LibraryTests {
         #expect(try await model.insert(item("cpu.svg"), from: library, at: CGPoint(x: 300, y: 200)) == nil)
         let shape = try #require(model.selectedPicture)
         #expect(shape.rect == CGRect(x: 240, y: 170, width: 120, height: 60) && shape.fieldNames == ["name"])
-        #expect(model.lastCommand == "Insert cpu")
+        #expect(model.lastCommand == "Insert cpu: image-1")
         #expect(DrawingReader.read(DrawingWriter.write(model.session.drawing)).drawing == model.session.drawing)
         model.undo()
         #expect(model.selectedPicture == nil)

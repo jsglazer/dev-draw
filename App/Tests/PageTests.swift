@@ -128,7 +128,7 @@ struct PageTests {
         model.deleteLayers()
         #expect(model.page.objects.isEmpty && model.page.allLayers.count == 1)
         model.undo()
-        #expect(model.page.objects.count == count + 1 && model.lastCommand == "Undo")
+        #expect(model.page.objects.count == count + 1 && model.lastCommand.hasPrefix("Undo "))
     }
 
     @Test func severalLayersArePickedAndLetGo() throws {
@@ -175,7 +175,8 @@ struct PageTests {
         model.press(at: CGPoint(x: 10, y: 300), unit: 1, reach: 6)
         model.release(at: CGPoint(x: 10, y: 300))
         guard case let .shape(shape)? = model.page.objects.last else { Issue.record("no shape"); return }
-        #expect(shape.kind == .ellipse && shape.fill == nil && shape.stroke.width == 3 && shape.stroke.dash == .dotted && model.lastCommand == "Draw Ellipse")
+        #expect(shape.kind == .ellipse && shape.fill == nil && shape.stroke.width == 3 && shape.stroke.dash == .dotted)
+        #expect(model.lastCommand == "Draw Ellipse: \(shape.id)")
         #expect(model.shape("a")?.stroke.width == 1.5, "the others stay as they are")
     }
 
@@ -193,6 +194,7 @@ struct PageTests {
 
     @Test func theLayersPanelOpensInTheSidebarOrOnItsOwn() throws {
         let model = try model()
+        #expect(model.layersPlace == .sidebar, "shown as soon as the inspector is")
         model.perform(.showLayers)
         #expect(model.layersPlace == .sidebar && model.showsInspector)
         model.perform(.floatLayers)

@@ -22,8 +22,8 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 - Line jumps: in the inspector, Line → Jumps is None, Arc or Gap. A line hops over the lines behind it, on screen and in every export. New lines use Arc.
 - The inspector sets fill, line and text colours, each with its own transparency, and line width, dash, arrowheads, corner radius, font and alignment.
 - Fonts: Inter, STIX Two Text, JetBrains Mono and Latin Modern (the font of LaTeX) are in the app and look the same on every device. Labels can also use system fonts such as Courier New, and any font you have installed on the Mac or added on iPad and iPhone in the settings. A device without the font shows Inter and says so; the drawing keeps the name.
-- Any object can have a name of its own, such as "Router 1", in the inspector under Object. It is not drawn; the status bar and the history use it.
-- The inspector also shows the perimeter and area of a shape, or the length of a line or an open path, in the units you have chosen. Line width does not count, and where an outline crosses itself each place counts once.
+- Any object can have a name of its own, such as "Router 1", in the inspector under Object. It is not drawn; the status bar and the history use it. The history calls an object without a name by its ID, such as "rectangle-2".
+- The inspector and the status bar show the perimeter and area of a shape, or the length of a line or an open path, in the units you have chosen. Line width does not count, and where an outline crosses itself each place counts once.
 - Copy Format (⌥⌘C) and Paste Format (⌥⌘V) give the looks of one object to others, also in another drawing.
 - Pictures: paste a copied picture (PNG, JPEG, GIF, TIFF, HEIC) or a picture file copied in Finder. A large picture is shown at most 600 points wide or high and keeps all its pixels. The picture is stored in the drawing, so it needs nothing else on another device.
 - Import PNG, JPEG and SVG files with File → Import Pictures… or the button in the tool strip, by dragging them onto the page from Finder or Files, or by pasting files copied in Finder. A PNG or JPEG is placed on the page to draw on; its pixels are not edited.
@@ -43,10 +43,10 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 
 **Layers, tabs and the status bar**
 
-- Layers can be hidden, locked, left out of prints and exports, renamed, merged and deleted. The list shows how many objects each has and is in the sidebar or a window of its own. New objects go to the layer with the pencil.
+- Layers can be hidden, locked, left out of prints and exports, renamed, merged and deleted. The list shows how many objects each has and is at the bottom of the sidebar from the start, or in a window of its own. New objects go to the layer with the pencil.
 - Drag a layer in the list to change the order. If several are picked, dragging one of them moves them all.
 - On the Mac, drawings open as tabs of one window, and the plus button beside the tabs starts a new one. Drag a tab out to get a window of its own.
-- The status bar shows the history on the left: each command with the object it was for, and also saving, exporting, printing, linking data and changes loaded from disk. Saves that happen by themselves are left out unless one fails. On the right are the selected object, its name and the last thing done to it, such as "Router 1 (Rectangle): Resize".
+- The status bar shows the history on the left: each command with the objects it was for, such as "Delete rectangle-2", and also saving, exporting, printing, linking data and changes loaded from disk. Saves that happen by themselves are left out unless one fails. On the right are the selected object, its name and the last thing done to it, such as "Router 1 (Rectangle): Resize", then its layer and ID, and its perimeter and area.
 
 **Page, units and settings**
 

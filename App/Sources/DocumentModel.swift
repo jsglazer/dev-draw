@@ -65,7 +65,7 @@ final class DocumentModel {
     var showsLook = false
     /// Asks the data panel to open its file picker.
     var wantsDataFile = false
-    var layersPlace = LayersPlace.hidden { didSet { if layersPlace != oldValue { host?.layersPlaceDidChange() } } }
+    var layersPlace = LayersPlace.sidebar { didSet { if layersPlace != oldValue { host?.layersPlaceDidChange() } } }
     var activeLayerID: String?
     var pickedLayers: Set<String> = []
     /// The commands so far, for the status bar. The last one is the latest.
@@ -182,8 +182,7 @@ final class DocumentModel {
         let old = session.drawing
         session.undo()
         sessionChanged()
-        note("Undo")
-        remember("Undo", since: old)
+        note("Undo", since: old)
     }
 
     func redo() {
@@ -191,8 +190,7 @@ final class DocumentModel {
         let old = session.drawing
         session.redo()
         sessionChanged()
-        note("Redo")
-        remember("Redo", since: old)
+        note("Redo", since: old)
     }
 
     // MARK: Labels
@@ -257,7 +255,7 @@ final class DocumentModel {
         cancelDrag()
         guard let step = CanvasDrag.finishing(state) else { return }
         perform(step.commands)
-        note("Draw Polygon")
+        note(described("Draw Polygon", on: step.selection))
         remember("Draw", on: step.selection)
         select(step.selection)
         tool = .select
@@ -284,7 +282,7 @@ final class DocumentModel {
         perform(step.commands)
         if !step.commands.isEmpty {
             if let change { note(change, on: step.selection) } else {
-                note("Draw \(drawn ?? "")")
+                note(described("Draw \(drawn ?? "")", on: step.selection))
                 remember("Draw", on: step.selection)
             }
         }

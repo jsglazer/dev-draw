@@ -31,7 +31,7 @@ struct ActionTests {
         model.select(["a"])
         #expect(info.title == "Rectangle")
         model.rename("a", to: " Router 1 ")
-        #expect(model.shape("a")?.name == "Router 1" && last == "Rename Rectangle to “Router 1”" && info.title == "Router 1 (Rectangle): Rename")
+        #expect(model.shape("a")?.name == "Router 1" && last == "Rename a to “Router 1”" && info.title == "Router 1 (Rectangle): Rename")
         drag(CGPoint(x: 300, y: 180), CGPoint(x: 340, y: 220))
         #expect(last == "Resize Router 1" && info.title == "Router 1 (Rectangle): Resize")
         drag(CGPoint(x: 101, y: 140), CGPoint(x: 111, y: 140))
@@ -42,13 +42,13 @@ struct ActionTests {
         #expect(last == "Change stroke width: Router 1")
         model.select(["a", "b"])
         model.perform(.align(.left))
-        #expect(last == "Align Left: 2 objects" && info.action == nil && info.title == "2 objects: 1 × Rectangle, 1 × Text")
+        #expect(last == "Align Left: Router 1, b" && info.action == nil && info.title == "2 objects: 1 × Rectangle, 1 × Text")
         model.select(["b"])
         #expect(info.title == "Text: Align Left" || info.title == "Text", "\(info.title)")
         model.undo()
         model.undo()
         model.select(["a"])
-        #expect(last == "Undo" && info.action == "Undo")
+        #expect(last == "Undo Router 1" && info.action == "Undo")
         model.rename("a", to: "")
         #expect(model.shape("a")?.name == nil && last == "Remove Name: Router 1")
         let count = model.history.entries.count
@@ -56,18 +56,43 @@ struct ActionTests {
         #expect(model.history.entries.count == count)
     }
 
-    @Test func menuActionsNameTheirObject() {
+    @Test func menuActionsNameTheirObject() throws {
         model.select(["a"])
         model.perform(.object(.duplicate))
-        #expect(last == "Duplicate Rectangle" && info.action == "Duplicate" && !model.selection.contains("a"))
+        #expect(last == "Duplicate a" && info.action == "Duplicate" && !model.selection.contains("a"))
+        let copy = try #require(model.selection.first)
         model.perform(.object(.delete))
-        #expect(last == "Delete Rectangle")
+        #expect(last == "Delete \(copy)" && copy != "a")
+        model.undo()
+        #expect(last == "Undo \(copy)", "it is back")
+        model.redo()
+        #expect(last == "Redo \(copy)", "it is gone, but still has its name")
         model.select(["a"])
         let count = model.history.entries.count
         for _ in 0 ..< 5 { model.nudge(x: 1, y: 0) }
-        #expect(last == "Nudge Rectangle" && model.history.entries.count == count + 1, "one line for all of them")
+        #expect(last == "Nudge a" && model.history.entries.count == count + 1, "one line for all of them")
         model.perform(.export)
         #expect(model.history.entries.count == count + 1, "nothing was exported yet")
+    }
+
+    @Test func drawnShapesAreNamedByTheirID() {
+        model.tool = .shape(.rectangle)
+        drag(CGPoint(x: 500, y: 400), CGPoint(x: 600, y: 440))
+        #expect(model.selection == ["rectangle-1"] && last == "Draw Rectangle: rectangle-1")
+        #expect(info.measures == [.init(name: "Perimeter", value: "280 px"), .init(name: "Area", value: "\(4000.formatted()) px²")], "\(info.measures)")
+        model.tool = .shape(.rectangle)
+        drag(CGPoint(x: 700, y: 400), CGPoint(x: 800, y: 440))
+        model.perform(.object(.delete))
+        #expect(last == "Delete rectangle-2" && info.measures.isEmpty)
+        model.tool = .arrow
+        drag(CGPoint(x: 700, y: 600), CGPoint(x: 800, y: 600))
+        #expect(last == "Draw Arrow: connector-1" && info.measures.map(\.name) == ["Length"], "\(last)")
+        model.select(["b"])
+        #expect(info.measures.isEmpty, "a text has no outline")
+        model.paste(Clipboard.text(for: model.page.objects.filter { $0.id != "b" }))
+        model.select(Set(model.page.objects.map(\.id)))
+        model.nudge(x: 1, y: 0)
+        #expect(model.selection.count == 7 && last == "Nudge a, b, rectangle-1 and 4 more", "\(last)")
     }
 
     @Test func savesAreInTheHistory() {
