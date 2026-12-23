@@ -46,6 +46,7 @@ A drawing app for Mac and iPad in which every label is Markdown with LaTeX math.
 - Layers can be hidden, locked, left out of prints and exports, renamed, merged and deleted. The list shows how many objects each has and is at the bottom of the sidebar from the start, or in a window of its own. New objects go to the layer with the pencil.
 - Drag a layer in the list to change the order. If several are picked, dragging one of them moves them all.
 - On the Mac, drawings open as tabs of one window, and the plus button beside the tabs starts a new one. Drag a tab out to get a window of its own.
+- On the Mac, File → Open Recent lists the last 15 drawings, also after a restart. Files with the same name show their folder too.
 - The status bar shows the history on the left: each command with the objects it was for, such as "Delete rectangle-2", and also saving, exporting, printing, linking data and changes loaded from disk. Saves that happen by themselves are left out unless one fails. On the right are the selected object, its name and the last thing done to it, such as "Router 1 (Rectangle): Resize", then its layer and ID, and its perimeter and area.
 
 **Page, units and settings**
