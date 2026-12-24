@@ -1,6 +1,6 @@
 # DevDraw
 
-[![GitHub release](https://img.shields.io/github/v/release/jsglazer/dev-draw?logo=github)](https://github.com/jsglazer/dev-draw/releases) [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/jsglazer/dev-draw/blob/main/LICENSE) [![Made with Claude](https://img.shields.io/badge/Made_with-Claude-D97756?logo=anthropic)](https://claude.ai)
+[![GitHub release](https://img.shields.io/github/v/release/jsglazer/dev-draw?logo=github)](https://github.com/jsglazer/dev-draw/releases) [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/jsglazer/dev-draw/blob/main/LICENSE) [![Made with Claude](https://img.shields.io/badge/Made_with-Claude-D97756?logo=anthropic)](https://claude.ai) [![CI](https://github.com/jsglazer/dev-draw/actions/workflows/ci.yml/badge.svg)](https://github.com/jsglazer/dev-draw/actions/workflows/ci.yml) [![CodeQL](https://github.com/jsglazer/dev-draw/actions/workflows/codeql.yml/badge.svg)](https://github.com/jsglazer/dev-draw/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jsglazer/dev-draw/badge)](https://securityscorecards.dev/viewer/?uri=github.com/jsglazer/dev-draw)
 
 A drawing app for Mac and iPad in which every label is Markdown with LaTeX math. It is native Swift, without JavaScript. The only web view reads SVG files for the image library on iPad.
 
