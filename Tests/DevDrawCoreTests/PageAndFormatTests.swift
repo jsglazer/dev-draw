@@ -126,7 +126,7 @@ struct PolygonTests {
 
     @Test func clickingTheBeginningCloses() throws {
         let step = try click(12, 13, state([(10, 10), (110, 10), (60, 90)]))
-        let shape = try #require(shape(step))
+        let shape = try #require(self.shape(step))
         #expect(shape.kind == .path && shape.isClosed && !shape.isSmooth && shape.fill != nil && shape.id != "path1")
         #expect([shape.x, shape.y, shape.width, shape.height] == [10, 10, 100, 80])
         #expect(shape.points == [DrawingPoint(x: 0, y: 0), DrawingPoint(x: 1, y: 0), DrawingPoint(x: 0.5, y: 1)])

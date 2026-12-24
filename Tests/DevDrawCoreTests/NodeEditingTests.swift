@@ -338,11 +338,17 @@ extension NodeEditingTests {
     /// Each new polygon stands on a side of what all the others before have become, at places that have no exact number.
     @Test(arguments: [1.0, 1.37, 0.31]) func manyPolygonsMergeOneAfterTheOther(scale: Double) throws {
         for isClosed in [false, true] {
-            var desk = try desk(Make.path("a", (0 ..< 5).map { (sin(Double($0) * 1.2566) * 211.3 * scale, cos(Double($0) * 1.2566) * 187.7 * scale) }))
+            // Typed and in steps, because older compilers give up on these expressions.
+            let corners = (0 ..< 5).map { (index: Int) -> (Double, Double) in
+                let angle = Double(index) * 1.2566
+                return (sin(angle) * 211.3 * scale, cos(angle) * 187.7 * scale)
+            }
+            var desk = try desk(Make.path("a", corners))
             for round in 0 ..< 12 {
                 let nodes = try desk.nodes("a"), count = nodes.count
                 // The longest side has room outside.
-                let side = try #require((0 ..< count).max { nodes[$0].distance(to: nodes[($0 + 1) % count]) < nodes[$1].distance(to: nodes[($1 + 1) % count]) })
+                let lengths: [Double] = (0 ..< count).map { (index: Int) -> Double in nodes[index].distance(to: nodes[(index + 1) % count]) }
+                let side = try #require(lengths.indices.max { lengths[$0] < lengths[$1] })
                 let from = nodes[side], end = nodes[(side + 1) % count]
                 // Every second one ends in the middle of the side.
                 let to = round.isMultiple(of: 2) ? end : from + (end - from) * 0.61
