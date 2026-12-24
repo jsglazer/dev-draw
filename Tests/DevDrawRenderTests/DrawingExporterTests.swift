@@ -58,7 +58,7 @@ struct DrawingExporterTests {
 
     @Test func picturesAreDrawnTheRightWayUpInEveryFormat() throws {
         let base64 = try redOverBlue()
-        let page = try page(#"{"id": "i", "type": "image", "x": 0, "y": 0, "width": 100, "height": 100, "image": "data:image/png;base64,\#(base64)"}"#)
+        let page = try self.page(#"{"id": "i", "type": "image", "x": 0, "y": 0, "width": 100, "height": 100, "image": "data:image/png;base64,\#(base64)"}"#)
         var options = ExportOptions(scale: 1)
         options.margin = 0
         let picture = try image(DrawingExporter.data(for: page, .none, as: .png, options))
@@ -98,7 +98,7 @@ struct DrawingExporterTests {
     }
 
     @Test func aJPEGHasAWhiteBackground() throws {
-        let page = try page(##"{"id": "a", "type": "ellipse", "x": 0, "y": 0, "width": 100, "height": 50, "fill": "#FF0000", "stroke": "none"}"##)
+        let page = try self.page(##"{"id": "a", "type": "ellipse", "x": 0, "y": 0, "width": 100, "height": 50, "fill": "#FF0000", "stroke": "none"}"##)
         let data = try DrawingExporter.data(for: page, .none, as: .jpeg, ExportOptions(isTransparent: true, scale: 2, margin: 0))
         #expect(ShapeImage.format(of: data) == .jpeg)
         let picture = try image(data)
@@ -130,7 +130,7 @@ struct DrawingExporterTests {
     @Test func aWholePageHasTheSizeOfItsPaper() throws {
         var options = ExportOptions(scale: 1)
         options.area = .page
-        #expect(throws: ExportError.noPaper) { try DrawingExporter.data(for: page(), .none, as: .png, options) }
+        #expect(throws: ExportError.noPaper) { try DrawingExporter.data(for: self.page(), .none, as: .png, options) }
         let text = "{\"format\": \"devdraw\", \"version\": 1, \"pages\": [{\"id\": \"p\", \"paper\": [792, 612], \"objects\": [\(Self.objects)]}]}"
         let page = try #require(DrawingReader.read(Array(text.utf8)).drawing).pages[0]
         let picture = try image(DrawingExporter.data(for: page, .none, as: .png, options))
@@ -150,7 +150,7 @@ struct DrawingExporterTests {
     }
 
     @Test func pdfHoldsNoPictures() throws {
-        let page = try pdfPage(DrawingExporter.data(for: page(), .none, as: .pdf))
+        let page = try pdfPage(DrawingExporter.data(for: self.page(), .none, as: .pdf))
         // Transparency groups would be forms; pictures would be images.
         var resources: CGPDFDictionaryRef?, objects: CGPDFDictionaryRef?
         let dictionary = try #require(page.dictionary)
@@ -167,7 +167,7 @@ struct DrawingExporterTests {
 
     /// All formats show the same part of the page with everything in the same place as on screen.
     @Test func everyFormatMatchesTheCanvas() throws {
-        let page = try page()
+        let page = try self.page()
         let area = try #require(DrawingRenderer().bounds(of: page.objects, on: page)).insetBy(dx: -10, dy: -10).integral
         let width = Int(area.width) * 2, height = Int(area.height) * 2
         let canvas = try Bitmap(width: width, height: height, scale: 2) { context in
@@ -238,7 +238,7 @@ struct DrawingExporterTests {
         {"id": "b", "type": "text", "x": 0, "y": 0, "width": 30, "height": 20, "text": "$a+b+c+d+e+f+g+h$"},
         {"id": "c", "type": "connector", "from": {"point": [0, 100]}, "to": {"point": [0, 200]}, "strokeWidth": 5}
         """#
-        let page = try page(objects)
+        let page = try self.page(objects)
         let box = try #require(DrawingRenderer().bounds(of: page.objects, on: page))
         let drawn = try Bitmap(width: 800, height: 500) { context in
             context.translateBy(x: 400, y: 150)
@@ -251,7 +251,7 @@ struct DrawingExporterTests {
 
     /// The comparison itself must notice when something sits only a little off.
     @Test func theComparisonNoticesASmallShift() throws {
-        let page = try page()
+        let page = try self.page()
         let pictures = try [0.0, 1.5].map { shift in
             try Bitmap(width: 1200, height: 800, scale: 2) { context in
                 context.translateBy(x: shift, y: 0)
@@ -277,7 +277,7 @@ struct DrawingExporterTests {
         let line = ##"""
         {"id": "c", "type": "connector", "from": {"point": [0, 50]}, "to": {"point": [300, 50]}, "stroke": "#0000FF", "strokeWidth": 4, "text": ". ."}
         """##
-        let page = try page(line)
+        let page = try self.page(line)
         let drawn = try Bitmap(width: 300, height: 100) { DrawingRenderer().draw(page.objects, of: page, on: ContextSurface(context: $0)) }
         #expect(drawn.ink(in: CGRect(x: 60, y: 46, width: 40, height: 8)) > 100)
         #expect(drawn.ink(in: CGRect(x: 149, y: 46, width: 3, height: 4)) == 0)
