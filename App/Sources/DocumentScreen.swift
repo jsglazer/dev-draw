@@ -266,7 +266,11 @@ private struct DiskNotice: View {
                 HStack(spacing: 12) { buttons() }
             }
         }
+        #if os(macOS)
+        .pushButtons()
+        #else
         .buttonStyle(.bordered)
+        #endif
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)

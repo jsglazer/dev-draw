@@ -80,8 +80,9 @@ struct LibraryTests {
     }
 
     @Test func aPictureGoesWhereItIsDropped() async throws {
-        let text = try DocumentModel.dragText(for: item("cpu.svg"))
-        #expect(DocumentModel.draggedItem(text, in: library)?.id == "cpu.svg" && DocumentModel.draggedItem("cpu.svg", in: library) == nil)
+        let text = try DocumentModel.dragText(for: [item("cpu.svg"), item("dot.png")])
+        #expect(DocumentModel.draggedItems(text, in: library).map(\.id) == ["cpu.svg", "dot.png"])
+        #expect(DocumentModel.draggedItems("cpu.svg", in: library).isEmpty)
         #expect(try await model.insert(item("cpu.svg"), from: library, at: CGPoint(x: 300, y: 200)) == nil)
         let shape = try #require(model.selectedPicture)
         #expect(shape.rect == CGRect(x: 240, y: 170, width: 120, height: 60) && shape.fieldNames == ["name"])
@@ -106,6 +107,47 @@ struct LibraryTests {
         #expect(library.items.map(\.id) == ["cpu.svg", "dot 2.png", "dot.png"])
         await #expect(throws: ImageLibrary.Problem.self) { try await library.add([folder.url.appending(path: "note.txt")]) }
         #expect(library.items.count == 3)
+    }
+
+    @Test func severalPicturesAreInsertedAndSelected() async throws {
+        let count = model.page.objects.count
+        #expect(try await model.insert([item("cpu.svg"), item("dot.png")], from: library, at: CGPoint(x: 300, y: 200)) == nil)
+        #expect(model.page.objects.count == count + 2 && model.selection.count == 2)
+        let middles = model.shapes.filter { model.selection.contains($0.id) }.map { CGPoint(x: $0.rect.midX, y: $0.rect.midY) }
+        #expect(middles.first == CGPoint(x: 300, y: 200) && middles.last != middles.first)
+    }
+
+    @Test func picturesAreDeletedWithTheirFields() async throws {
+        try library.setFields([ImageField(text: "{{ip}}", place: DrawingPoint(x: 0.5, y: 0.5))], of: item("cpu.svg"))
+        try Self.pixel.write(to: folder.url.appending(path: "other.png"))
+        library.load()
+        try await library.remove([item("cpu.svg"), item("dot.png")], usesTrash: false)
+        #expect(library.items.map(\.id) == ["other.png"])
+        #expect(Set(folder.names) == ["note.txt", "other.png"], "nothing else is touched")
+        // A file that is already gone is reported, and the list is right afterwards.
+        let gone = try item("other.png")
+        try FileManager.default.removeItem(at: gone.url)
+        await #expect(throws: (any Error).self) { try await library.remove([gone], usesTrash: false) }
+        #expect(library.items.isEmpty)
+    }
+
+    @Test func clicksSelectOneOrSeveral() {
+        let shown = ["a", "b", "c", "d"]
+        var picked = LibrarySelection()
+        picked.pick("b", of: shown)
+        #expect(picked.ids == ["b"])
+        picked.pick("d", of: shown, extends: true)
+        #expect(picked.ids == ["b", "c", "d"])
+        picked.pick("a", of: shown, extends: true)
+        #expect(picked.ids == ["a", "b"], "the range still starts at b")
+        picked.pick("d", of: shown, adds: true)
+        #expect(picked.ids == ["a", "b", "d"])
+        picked.pick("a", of: shown, adds: true)
+        #expect(picked.ids == ["b", "d"])
+        picked.pick("c", of: ["c", "d"], adds: true)
+        #expect(picked.ids == ["c", "d"], "one that the filter hides is no longer selected")
+        picked.pick("c", of: shown)
+        #expect(picked.ids == ["c"])
     }
 
     @Test func aPictureOfTheDrawingCanBeSaved() async throws {

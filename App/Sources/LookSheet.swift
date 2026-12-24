@@ -18,6 +18,7 @@ struct LookSheet: View {
                     Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
                 }
                 .padding([.horizontal, .bottom], 20)
+                .pushButtons()
             }
             .frame(width: 400)
             .frame(minHeight: 460)
@@ -58,7 +59,7 @@ struct LookSheet: View {
                 Text("For everything you draw from now on, on this device.").font(.callout).foregroundStyle(theme.color("muted"))
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).pushButtons()
     }
 }
 

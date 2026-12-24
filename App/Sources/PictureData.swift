@@ -73,6 +73,7 @@ struct RowSheet: View {
                     Button("Link", action: link).keyboardShortcut(.defaultAction).disabled(!canLink)
                 }
                 .padding([.horizontal, .bottom], 20)
+                .pushButtons()
             }
             .frame(width: 460, height: 480)
         #else
@@ -110,7 +111,7 @@ struct RowSheet: View {
             }
             if let problem { Text(problem).foregroundStyle(theme.color("error")) }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).pushButtons()
         .task(id: row.alias) {
             source = nil
             let alias = row.alias, new = await model.data.source(for: alias)

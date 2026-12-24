@@ -35,6 +35,7 @@ struct PrintSheet: View {
                     Button("Print…", action: printDrawing).keyboardShortcut(.defaultAction)
                 }
                 .padding([.horizontal, .bottom], 20)
+                .pushButtons()
             }
             .frame(width: 440)
         #else
@@ -59,7 +60,7 @@ struct PrintSheet: View {
             #endif
             if let problem { Text(problem).foregroundStyle(theme.color("error")) }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).pushButtons()
     }
 
     private func printDrawing() {

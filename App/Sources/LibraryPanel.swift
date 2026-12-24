@@ -9,7 +9,14 @@ struct LibraryPanel: View {
     @Environment(\.dsTheme) private var theme
     let model: DocumentModel
     var library = ImageLibrary.shared
-    @State private var picked: String?
+    @State private var picked = LibrarySelection()
+    /// What the user is asked about.
+    @State private var doomed: [ImageLibrary.Item] = []
+    @State private var asksToDelete = false
+    #if os(iOS)
+        /// Lets taps add to the picked pictures, for a screen without a Command key.
+        @State private var picksSeveral = false
+    #endif
     @State private var edited: ImageLibrary.Item?
     @State private var filter = ""
     @State private var picking = Picking.pictures
@@ -19,7 +26,8 @@ struct LibraryPanel: View {
     private enum Picking { case folder, pictures }
 
     private var items: [ImageLibrary.Item] { library.items.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) } }
-    private var pickedItem: ImageLibrary.Item? { library.items.first { $0.id == picked } }
+    /// Only those that are shown, so that nothing hidden by the filter is deleted.
+    private var pickedItems: [ImageLibrary.Item] { items.filter { picked.contains($0.id) } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,6 +54,18 @@ struct LibraryPanel: View {
             }
         }
         .sheet(item: $edited) { FieldsSheet(library: library, item: $0) }
+        .confirmationDialog(deleteQuestion, isPresented: $asksToDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { delete(doomed) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            #if os(macOS)
+                Text("The files and their data fields go to the Trash. Pictures that are already in a drawing stay there.")
+            #else
+                Text(
+                    "The files and their data fields are deleted from the folder, and you cannot undo this. Pictures that are already in a drawing stay there.",
+                )
+            #endif
+        }
     }
 
     private func attempt(_ action: () throws -> Void) {
@@ -62,7 +82,7 @@ struct LibraryPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Choose a folder for the pictures that you want to use again. DevDraw shows its JPEG, PNG and SVG files here.")
                 .foregroundStyle(theme.color("muted"))
-            Button("Choose Folder…", systemImage: "folder") { pick(.folder) }.help("You can change it in the settings")
+            Button("Choose Folder…", systemImage: "folder") { pick(.folder) }.help("You can change it in the settings").pushButtons()
             message
         }
         .font(.callout)
@@ -79,11 +99,15 @@ struct LibraryPanel: View {
             TextField("Filter", text: $filter, prompt: Text("Filter")).labelsHidden().textFieldStyle(.roundedBorder)
             Button("Add Pictures…", systemImage: "plus") { pick(.pictures) }.help("Copy pictures into the library's folder")
             Button("Look for New Files", systemImage: "arrow.clockwise", action: library.load).help("Look for New Files")
+            #if os(iOS)
+                Button("Select Several", systemImage: picksSeveral ? "checklist.checked" : "checklist") { picksSeveral.toggle() }.help("Select Several")
+            #endif
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
+        .buttonStyle(.panelIcon)
         .padding(12)
-        if let item = pickedItem { preview(item) }
+        let chosen = pickedItems
+        if chosen.count == 1 { preview(chosen[0]) } else if chosen.count > 1 { summary(chosen) }
         message.padding(.horizontal, 12).padding(.bottom, 8)
         ScrollView {
             if items.isEmpty {
@@ -92,32 +116,76 @@ struct LibraryPanel: View {
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 6)], spacing: 6) { ForEach(items, content: cell) }.padding([.horizontal, .bottom], 12)
         }
-        Text("Double-click a picture or drag it to the page.").font(.callout).foregroundStyle(theme.color("muted")).padding(8)
+        Text(Self.hint).font(.callout).foregroundStyle(theme.color("muted")).padding(8)
     }
 
-    private func insert(_ item: ImageLibrary.Item) { Task { problem = await model.insert(item, from: library) } }
+    #if os(macOS)
+        private static let hint = "Double-click a picture or drag it to the page. ⌘-click or ⇧-click selects several."
+    #else
+        private static let hint = "Double-tap a picture or drag it to the page."
+    #endif
+
+    private func insert(_ items: [ImageLibrary.Item]) { Task { problem = await model.insert(items, from: library) } }
+
+    private func pick(_ item: ImageLibrary.Item) {
+        #if os(macOS)
+            let flags = NSEvent.modifierFlags
+            picked.pick(item.id, of: items.map(\.id), adds: flags.contains(.command), extends: flags.contains(.shift))
+        #else
+            picked.pick(item.id, of: items.map(\.id), adds: picksSeveral)
+        #endif
+    }
+
+    /// What a command on a picture is for: all that are selected if it is one of them, and otherwise only itself.
+    private func targets(_ item: ImageLibrary.Item) -> [ImageLibrary.Item] { picked.contains(item.id) ? pickedItems : [item] }
+
+    // MARK: Deleting
+
+    private var deleteQuestion: String { doomed.count == 1 ? "Delete “\(doomed[0].id)” from the library?" : "Delete \(doomed.count) pictures from the library?"
+    }
+
+    private func askToDelete(_ items: [ImageLibrary.Item]) {
+        doomed = items
+        asksToDelete = true
+    }
+
+    private func delete(_ items: [ImageLibrary.Item]) {
+        Task {
+            do {
+                try await library.remove(items)
+                problem = nil
+                model.note("Delete from Image Library: " + (items.count == 1 ? items[0].id : "\(items.count) pictures"))
+            } catch { problem = error.localizedDescription }
+        }
+    }
+
+    // MARK: Pictures
 
     private func cell(_ item: ImageLibrary.Item) -> some View {
-        VStack(spacing: 2) {
+        let isPicked = picked.contains(item.id)
+        return VStack(spacing: 2) {
             PictureView(library: library, item: item, side: 128).frame(height: 56)
             Text(item.name).font(.caption).lineLimit(1).truncationMode(.middle)
         }
         .padding(4)
         .frame(maxWidth: .infinity)
-        .background(picked == item.id ? theme.color("accent").opacity(0.22) : .clear, in: .rect(cornerRadius: 6))
+        .background(isPicked ? theme.color("accent").opacity(0.22) : .clear, in: .rect(cornerRadius: 6))
         .contentShape(.rect)
-        .onTapGesture(count: 2) { insert(item) }
-        .simultaneousGesture(TapGesture().onEnded { picked = item.id })
-        .onDrag { NSItemProvider(object: DocumentModel.dragText(for: item) as NSString) }
+        .onTapGesture(count: 2) { insert([item]) }
+        .simultaneousGesture(TapGesture().onEnded { pick(item) })
+        .onDrag { NSItemProvider(object: DocumentModel.dragText(for: targets(item)) as NSString) }
         .contextMenu {
-            Button("Insert") { insert(item) }
-            Button("Edit Data Fields…") { edited = item }
+            let targets = targets(item), several = targets.count > 1 ? " \(targets.count) Pictures" : ""
+            Button("Insert" + several) { insert(targets) }
+            Button("Edit Data Fields…") { edited = item }.disabled(targets.count > 1)
+            Divider()
+            Button("Delete\(several)…", role: .destructive) { askToDelete(targets) }
         }
         .help(item.id)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.name)
-        .accessibilityAddTraits(picked == item.id ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { insert(item) }
+        .accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { insert([item]) }
     }
 
     private func preview(_ item: ImageLibrary.Item) -> some View {
@@ -125,16 +193,41 @@ struct LibraryPanel: View {
             PictureView(library: library, item: item, side: 480, showsNames: true).frame(maxWidth: .infinity).frame(height: 150)
             Text(item.id).font(.callout).lineLimit(1).truncationMode(.middle)
             HStack {
-                Button("Insert") { insert(item) }.help("Put it in the middle of the screen")
+                Button("Insert") { insert([item]) }.help("Put it in the middle of the screen")
                 Button("Data Fields…") { edited = item }.help("Edit Data Fields")
             }
+            .pushButtons()
         }
-        .padding(12)
-        .overlay(alignment: .bottom) { theme.color("border").frame(height: 1) }
-        .overlay(alignment: .top) { theme.color("border").frame(height: 1) }
-        .padding(.bottom, 8)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("library-preview")
+        .modifier(Framed())
+    }
+
+    /// Takes the place of the preview while several are selected.
+    private func summary(_ items: [ImageLibrary.Item]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(items.count) pictures selected").font(.callout)
+            HStack {
+                Button("Insert") { insert(items) }.help("Put them in the middle of the screen")
+                Button("Delete…", role: .destructive) { askToDelete(items) }.help("Delete the files from the library's folder")
+            }
+            .pushButtons()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(Framed())
+    }
+}
+
+/// The part of the panel about what is selected, between two lines.
+private struct Framed: ViewModifier {
+    @Environment(\.dsTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(12)
+            .overlay(alignment: .bottom) { theme.color("border").frame(height: 1) }
+            .overlay(alignment: .top) { theme.color("border").frame(height: 1) }
+            .padding(.bottom, 8)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("library-preview")
     }
 }
 
@@ -191,156 +284,5 @@ extension ImageLibrary.Picture {
         #else
             return UIImage(data: data).map(Image.init(uiImage:))
         #endif
-    }
-}
-
-// MARK: Fields
-
-/// Adds data fields to a picture of the library and puts them where they belong. Those in the text of an SVG are listed, but belong to its file.
-private struct FieldsSheet: View {
-    private struct Row: Identifiable {
-        let id = UUID()
-        var name: String
-        var field: ImageField
-    }
-
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dsTheme) private var theme
-    let library: ImageLibrary
-    let item: ImageLibrary.Item
-    @State private var picture: ImageLibrary.Picture?
-    @State private var rows: [Row] = []
-    @State private var problem: String?
-
-    var body: some View {
-        #if os(macOS)
-            VStack(spacing: 0) {
-                form
-                HStack {
-                    Spacer()
-                    Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button("Save", action: save).keyboardShortcut(.defaultAction).disabled(!canSave)
-                }
-                .padding([.horizontal, .bottom], 20)
-            }
-            .frame(width: 520, height: 640)
-        #else
-            NavigationStack {
-                form
-                    .navigationTitle("Data Fields")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
-                        ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!canSave) }
-                    }
-            }
-        #endif
-    }
-
-    private static func isValid(_ name: String) -> Bool {
-        let name = name.trimmingCharacters(in: .whitespaces)
-        return !name.isEmpty && !name.contains("{") && !name.contains("}")
-    }
-
-    private var canSave: Bool { picture != nil && rows.allSatisfy { Self.isValid($0.name) } }
-
-    /// The fields as they would be saved.
-    private var fields: [ImageField] {
-        rows.map { row in
-            var field = row.field
-            field.text = field.text.isEmpty ? "{{\(row.name.trimmingCharacters(in: .whitespaces))}}" : field.text
-            return field
-        }
-    }
-
-    private var form: some View {
-        Form {
-            Section {
-                if let picture {
-                    spots(picture)
-                } else if problem == nil { ProgressView() }
-                if let problem { Text(problem).foregroundStyle(theme.color("error")) }
-            } header: { Text(item.id) } footer: {
-                Text("Drag a dot to move its field. Values take the place of the names once a picture in a drawing is linked to a row of a data file.")
-                    .font(.callout).foregroundStyle(theme.color("muted"))
-            }
-            if let own = picture?.ownFields, !own.isEmpty {
-                Section("In the SVG file") { ForEach(own.indices, id: \.self) { Text(own[$0].text).foregroundStyle(theme.color("muted")) } }
-            }
-            Section("Added here") {
-                ForEach($rows) { row in rowView(row) }
-                Button("Add Field", systemImage: "plus", action: add).help("Add Field").disabled(picture == nil || rows.count >= 50)
-            }
-        }
-        .formStyle(.grouped)
-        .task {
-            do {
-                let new = try await library.picture(item)
-                rows = new.addedFields.map { Row(name: $0.names.count == 1 && $0.text == "{{\($0.names[0])}}" ? $0.names[0] : $0.text, field: $0) }
-                picture = new
-            } catch { problem = error.localizedDescription }
-        }
-    }
-
-    private func add() {
-        // Below each other, starting near the top.
-        let y = min(0.95, 0.15 + 0.15 * Double(rows.count % 6))
-        rows.append(Row(name: "field\(rows.count + 1)", field: ImageField(text: "", place: DrawingPoint(x: 0.5, y: y))))
-    }
-
-    private func rowView(_ row: Binding<Row>) -> some View {
-        VStack(alignment: .leading) {
-            HStack {
-                TextField("Name", text: Binding { row.wrappedValue.name } set: { row.wrappedValue.name = $0; row.wrappedValue.field.text = "" })
-                    .autocorrectionDisabled()
-                Button("Remove \(row.wrappedValue.name)", systemImage: "xmark.circle") { rows.removeAll { $0.id == row.wrappedValue.id } }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Remove")
-            }
-            HStack {
-                Slider(value: row.field.size, in: 0.02 ... 0.4) { Text("Size") }
-                Picker("Align", selection: row.field.alignment) {
-                    Label("Left", systemImage: "text.alignleft").tag(HorizontalAlignment.left)
-                    Label("Centre", systemImage: "text.aligncenter").tag(HorizontalAlignment.center)
-                    Label("Right", systemImage: "text.alignright").tag(HorizontalAlignment.right)
-                }
-                .pickerStyle(.segmented).labelStyle(.iconOnly).labelsHidden().fixedSize()
-                Toggle("Bold", systemImage: "bold", isOn: row.field.isBold).toggleStyle(.button).labelStyle(.iconOnly).help("Bold")
-            }
-            ColorRow(name: "Colour", color: row.field.color)
-        }
-    }
-
-    /// The picture as it will look, with a dot at the place of each field that can be moved.
-    private func spots(_ picture: ImageLibrary.Picture) -> some View {
-        let shown = picture.preview(picture.ownFields + fields.filter { !$0.names.isEmpty }, side: 800)
-        return ZStack { shown?.resizable() }
-            .overlay {
-                GeometryReader { space in
-                    ForEach($rows) { row in
-                        let place = row.wrappedValue.field.place
-                        Circle().fill(theme.color("accent")).stroke(.white, lineWidth: 1.5).frame(width: 12, height: 12)
-                            .frame(width: 30, height: 30).contentShape(.circle)
-                            .position(x: place.x * space.size.width, y: place.y * space.size.height)
-                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("picture")).onChanged { drag in
-                                row.wrappedValue.field.place = DrawingPoint(
-                                    x: min(1, max(0, drag.location.x / space.size.width)), y: min(1, max(0, drag.location.y / space.size.height)),
-                                )
-                            })
-                            .help(row.wrappedValue.name)
-                            .accessibilityLabel("Place of \(row.wrappedValue.name)")
-                    }
-                }
-                .coordinateSpace(.named("picture"))
-            }
-            .aspectRatio(picture.width / picture.height, contentMode: .fit)
-            .frame(maxWidth: .infinity, maxHeight: 260)
-            .padding(12)
-    }
-
-    private func save() {
-        do {
-            try library.setFields(fields, of: item)
-            dismiss()
-        } catch { problem = error.localizedDescription }
     }
 }

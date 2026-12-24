@@ -146,12 +146,12 @@
 
         // MARK: Pictures from the library and other apps
 
-        private func draggedItem(_ info: any NSDraggingInfo) -> ImageLibrary.Item? {
-            info.draggingPasteboard.string(forType: .string).flatMap { DocumentModel.draggedItem($0) }
+        private func draggedItems(_ info: any NSDraggingInfo) -> [ImageLibrary.Item] {
+            info.draggingPasteboard.string(forType: .string).map { DocumentModel.draggedItems($0) } ?? []
         }
 
         override func draggingEntered(_ info: any NSDraggingInfo) -> NSDragOperation {
-            draggedItem(info) != nil || !SystemClipboard.pictureFiles(on: info.draggingPasteboard).isEmpty || Self.hasPicture(info) ? .copy : []
+            !draggedItems(info).isEmpty || !SystemClipboard.pictureFiles(on: info.draggingPasteboard).isEmpty || Self.hasPicture(info) ? .copy : []
         }
 
         /// A picture that is not a file, such as one dragged from a web page. A file of another kind has only its icon as a picture.
@@ -166,13 +166,18 @@
 
         override func performDragOperation(_ info: any NSDraggingInfo) -> Bool {
             let point = convert(info.draggingLocation, from: nil), pasteboard = info.draggingPasteboard
-            let item = draggedItem(info), files = SystemClipboard.pictureFiles(on: pasteboard)
-            let data = item == nil && files.isEmpty && Self.hasPicture(info) ? pasteboard.availableType(from: Self.pictureTypes).flatMap(pasteboard.data) : nil
-            guard item != nil || !files.isEmpty || data != nil else { return false }
+            let items = draggedItems(info), files = SystemClipboard.pictureFiles(on: pasteboard)
+            let data = items.isEmpty && files.isEmpty && Self.hasPicture(info) ? pasteboard.availableType(from: Self.pictureTypes)
+                .flatMap(pasteboard.data) : nil
+            guard !items.isEmpty || !files.isEmpty || data != nil else { return false }
             endEditing()
             window?.makeFirstResponder(self)
             Task {
-                if let item { await model.insert(item, at: point) } else if let data { await model.importPictures([("Picture", data)], at: point) } else {
+                if !items.isEmpty {
+                    await model.insert(items, at: point)
+                } else if let data {
+                    await model.importPictures([("Picture", data)], at: point)
+                } else {
                     await model.importPictures(files, at: point)
                 }
             }

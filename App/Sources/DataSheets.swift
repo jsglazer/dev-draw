@@ -14,13 +14,14 @@ private struct DataSheet<Content: View>: View {
     var body: some View {
         #if os(macOS)
             VStack(spacing: 0) {
-                Form { content }.formStyle(.grouped)
+                Form { content }.formStyle(.grouped).pushButtons()
                 HStack {
                     Spacer()
                     Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                     Button(action, action: finish).keyboardShortcut(.defaultAction).disabled(!canFinish)
                 }
                 .padding([.horizontal, .bottom], 20)
+                .pushButtons()
             }
             .frame(width: 480)
             .frame(minHeight: 220, idealHeight: title == QuerySheet.title ? 520 : 240)

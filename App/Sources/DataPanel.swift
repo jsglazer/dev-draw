@@ -46,7 +46,7 @@ struct DataPanel: View {
             if !data.links.isEmpty { valuesSection }
             accessSection
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).pushButtons()
         .scrollContentBackground(.hidden)
         .background(theme.color("panel"))
         .accessibilityIdentifier("data-panel")
@@ -151,6 +151,7 @@ struct DataPanel: View {
                     } label: { Image(systemName: "ellipsis.circle") }
                         .menuIndicator(.hidden)
                         .buttonStyle(.borderless)
+                        .modifier(ButtonFeedback())
                         .help("Actions for \(link.alias)")
                         .accessibilityLabel("Actions for \(link.alias)")
                 }
@@ -235,12 +236,13 @@ struct DataPanel: View {
                         } label: { Image(systemName: "ellipsis.circle") }
                             .menuIndicator(.hidden)
                             .buttonStyle(.borderless)
+                            .modifier(ButtonFeedback())
                             .help("Actions for \(entry.id)")
                             .accessibilityLabel("Actions for \(entry.id)")
                     }
                     Button("Insert \(entry.id)", systemImage: "text.insert") { model.insertVariable(entry.id) }
                         .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.panelIcon)
                         .help("Insert into the label")
                 }
             }
@@ -263,7 +265,7 @@ struct DataPanel: View {
                     Spacer()
                     Button("Remove access to \(item.name)", systemImage: "xmark.circle") { data.access.remove(item) }
                         .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.panelIcon)
                         .help("Remove access to \(item.name)")
                 }
             }

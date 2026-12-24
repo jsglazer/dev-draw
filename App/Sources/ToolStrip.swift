@@ -40,6 +40,7 @@ struct ToolStrip: View {
                 }
                 .menuIndicator(.hidden)
                 .buttonStyle(.plain)
+                .modifier(ButtonFeedback())
                 .help("Edit and Arrange")
                 .accessibilityLabel("Arrange")
                 button(ObjectAction.delete.title, isOn: false) { model.perform(.delete) } icon: { Image(systemName: ObjectAction.delete.symbol) }
@@ -105,9 +106,8 @@ struct ToolStrip: View {
                 .frame(width: Self.size, height: Self.size)
                 .foregroundStyle(isOn ? theme.color("accent") : theme.color("fg"))
                 .background(isOn ? theme.color("accent").opacity(0.18) : .clear, in: .rect(cornerRadius: 6))
-                .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IconButtonStyle())
         .help(help ?? name)
         .accessibilityLabel(name)
         .accessibilityAddTraits(isOn ? .isSelected : [])

@@ -223,6 +223,35 @@ final class ImageLibrary {
         }
     }
 
+    /// Deletes pictures and their lists of fields from the folder. On a Mac they go to the Trash.
+    /// - Parameter usesTrash: false deletes them at once, for tests.
+    func remove(_ items: [Item], usesTrash: Bool = true) async throws {
+        guard folder != nil else { throw Problem.noFolder }
+        defer { load() }
+        for item in items {
+            // Away from the main thread, because a folder in the cloud can take a while to answer.
+            try await Task.detached {
+                try Self.discard(item.url, usesTrash: usesTrash)
+                let fields = Self.fieldFile(of: item.url)
+                if FileManager.default.fileExists(atPath: fields.path) { try Self.discard(fields, usesTrash: usesTrash) }
+            }.value
+        }
+    }
+
+    private nonisolated static func discard(_ url: URL, usesTrash: Bool) throws {
+        var refusal: NSError?, result = Result<Void, any Error>.success(())
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &refusal) { url in
+            result = Result {
+                #if os(macOS)
+                    if usesTrash { return try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+                #endif
+                try FileManager.default.removeItem(at: url)
+            }
+        }
+        if let refusal { throw refusal }
+        try result.get()
+    }
+
     /// Replaces the fields that were added in the app.
     func setFields(_ fields: [ImageField], of item: Item) throws {
         let url = Self.fieldFile(of: item.url)
@@ -232,14 +261,57 @@ final class ImageLibrary {
     }
 }
 
-extension DocumentModel {
-    /// What a picture carries while it is dragged from the library to the page.
-    private static let dragMark = "devdraw-library:"
-    static func dragText(for item: ImageLibrary.Item) -> String { dragMark + item.id }
+/// Which pictures of the library are selected, by their IDs.
+struct LibrarySelection: Equatable {
+    private(set) var ids: Set<String> = []
+    /// Where a range starts.
+    private var anchor: String?
 
-    /// The picture of the library that is dragged, or nil for any other text.
-    static func draggedItem(_ text: String, in library: ImageLibrary = .shared) -> ImageLibrary.Item? {
-        text.hasPrefix(dragMark) ? library.items.first { $0.id == text.dropFirst(dragMark.count) } : nil
+    func contains(_ id: String) -> Bool { ids.contains(id) }
+
+    /// - Parameters:
+    ///   - shown: all that are shown, in their order. Nothing else stays selected.
+    ///   - adds: adds it to the others, or takes it away.
+    ///   - extends: selects everything from the last one that was picked up to this one.
+    mutating func pick(_ id: String, of shown: [String], adds: Bool = false, extends: Bool = false) {
+        ids.formIntersection(shown)
+        if extends, let anchor, let start = shown.firstIndex(of: anchor), let end = shown.firstIndex(of: id) {
+            let range = Set(shown[min(start, end) ... max(start, end)])
+            ids = adds ? ids.union(range) : range
+            return
+        }
+        if adds { ids.formSymmetricDifference([id]) } else { ids = [id] }
+        anchor = id
+    }
+}
+
+extension DocumentModel {
+    /// What pictures carry while they are dragged from the library to the page. The names of files have no slash.
+    private static let dragMark = "devdraw-library:"
+    static func dragText(for items: [ImageLibrary.Item]) -> String { dragMark + items.map(\.id).joined(separator: "/") }
+
+    /// The pictures of the library that are dragged. None for any other text.
+    static func draggedItems(_ text: String, in library: ImageLibrary = .shared) -> [ImageLibrary.Item] {
+        guard text.hasPrefix(dragMark) else { return [] }
+        return text.dropFirst(dragMark.count).split(separator: "/").compactMap { name in library.items.first { $0.id == name } }
+    }
+
+    /// Adds pictures of the library to the drawing and selects them.
+    /// - Parameter point: where the middle of the first one goes. The middle of the screen without one.
+    /// - Returns: why some were not added, or nil.
+    @discardableResult
+    func insert(_ items: [ImageLibrary.Item], from library: ImageLibrary = .shared, at point: CGPoint? = nil) async -> String? {
+        let start = point ?? screenCenter
+        var added: Set<DrawingObject.ID> = [], problems: [String] = []
+        for (index, item) in items.enumerated() {
+            // Several do not cover each other completely.
+            let count = page.objects.count, middle = CGPoint(x: start.x + 20 * Double(index), y: start.y + 20 * Double(index))
+            if let problem = await insert(item, from: library, at: middle) { problems.append(problem) } else if page.objects.count > count {
+                added.formUnion(selection)
+            } else { break }
+        }
+        if items.count > 1, !added.isEmpty { select(added.intersection(page.editable.map(\.id))) }
+        return problems.isEmpty ? nil : problems.joined(separator: "\n")
     }
 
     /// Adds a picture of the library to the drawing.

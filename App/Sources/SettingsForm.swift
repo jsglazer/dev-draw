@@ -27,7 +27,7 @@ struct SettingsForm: View {
                 ShortcutSection(shortcuts: .shared, editsFile: $editsShortcuts)
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).pushButtons()
         .sheet(isPresented: $editsShortcuts) { ShortcutEditor(shortcuts: .shared) }
     }
 }

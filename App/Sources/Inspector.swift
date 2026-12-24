@@ -49,7 +49,7 @@ struct Inspector: View {
             pageSection
             canvasSection
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).pushButtons()
         .scrollContentBackground(.hidden)
         .background(theme.color("panel"))
         .accessibilityIdentifier("inspector")

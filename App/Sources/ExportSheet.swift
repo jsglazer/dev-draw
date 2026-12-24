@@ -39,6 +39,7 @@ struct ExportSheet: View {
                     Button("Export…", action: export).keyboardShortcut(.defaultAction)
                 }
                 .padding([.horizontal, .bottom], 20)
+                .pushButtons()
             }
             .frame(width: 440)
         #else
@@ -67,7 +68,7 @@ struct ExportSheet: View {
             if format != .jpeg { Toggle("Transparent background", isOn: $isTransparent) }
             if let problem { Text(problem).foregroundStyle(theme.color("error")) }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).pushButtons()
     }
 
     private func export() {

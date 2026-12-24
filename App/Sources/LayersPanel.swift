@@ -76,7 +76,7 @@ struct LayersPanel: View {
     }
 
     private func icon(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(title, systemImage: symbol, action: action).labelStyle(.iconOnly).buttonStyle(.borderless).frame(minWidth: Self.size, minHeight: Self.size)
+        Button(title, systemImage: symbol, action: action).labelStyle(.iconOnly).buttonStyle(IconButtonStyle(size: Self.size))
             .help(title)
     }
 

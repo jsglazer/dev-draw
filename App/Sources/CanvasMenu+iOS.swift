@@ -26,8 +26,8 @@
                 return
             }
             _ = session.loadObjects(ofClass: NSString.self) { [weak self] texts in
-                guard let self, let item = (texts.first as? String).flatMap({ DocumentModel.draggedItem($0) }) else { return }
-                Task { await self.model.insert(item, at: point) }
+                guard let self, let text = texts.first as? String else { return }
+                Task { await self.model.insert(DocumentModel.draggedItems(text), at: point) }
             }
         }
     }
