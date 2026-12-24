@@ -105,8 +105,7 @@ extension DocumentModel {
         // What is being written or drawn belongs to the layers as they are now.
         endEditing()
         finishPolygon()
-        perform(commands)
-        note(described(name, on: ids))
+        if perform(commands) { note(described(name, on: ids)) }
     }
 
     /// Says why nothing can be added to the active layer, if that is so.

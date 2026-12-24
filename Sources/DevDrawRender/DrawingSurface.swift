@@ -92,7 +92,12 @@ struct ContextSurface: DrawingSurface {
 @MainActor
 final class PictureCache {
     static let shared = PictureCache()
+    /// How much memory the decoded pictures may take together, in bytes. One picture alone may take more.
+    private let limit: Int
+    private(set) var size = 0
     private var pictures: [ShapeImage: CGImage] = [:]
+
+    init(limit: Int = 256 * 1024 * 1024) { self.limit = limit }
 
     func picture(of image: ShapeImage) -> CGImage? {
         if let known = pictures[image] { return known }
@@ -100,8 +105,10 @@ final class PictureCache {
               let picture = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         else { return nil }
         // Pictures of drawings that are closed are not tracked, so the cache starts again when it gets big.
-        if pictures.count >= 200 { pictures = [:] }
+        let bytes = picture.bytesPerRow * picture.height
+        if size + bytes > limit { (pictures, size) = ([:], 0) }
         pictures[image] = picture
+        size += bytes
         return picture
     }
 }

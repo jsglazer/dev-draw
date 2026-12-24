@@ -287,8 +287,7 @@ extension DocumentModel {
     }
 
     func nudge(x: Double, y: Double) {
-        guard !selection.isEmpty else { return }
-        carryOut(page.moving(selection, x: x, y: y), joining: "nudge")
+        guard !selection.isEmpty, carryOut(page.moving(selection, x: x, y: y), joining: "nudge") else { return }
         note("Nudge", on: selection)
     }
 

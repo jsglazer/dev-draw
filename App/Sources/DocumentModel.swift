@@ -127,17 +127,21 @@ final class DocumentModel {
 
     /// Carries out commands as one undo step.
     /// - Parameter name: changes with the same name that follow each other quickly become one step, such as while dragging in a colour picker.
-    func perform(_ commands: [EditCommand], name: String? = nil) {
-        guard !commands.isEmpty else { return }
+    /// - Returns: false if they were refused. The status bar then already says so.
+    @discardableResult
+    func perform(_ commands: [EditCommand], name: String? = nil) -> Bool {
+        guard !commands.isEmpty else { return true }
+        guard carryOut(commands, joining: name) else { return false }
         if let name {
             let ids = commands.compactMap { if case let .update(object) = $0 { object.id } else { nil } }
             note("Change \(name)", on: Set(ids))
         }
-        carryOut(commands, joining: name)
+        return true
     }
 
     /// - Parameter name: as in `perform`.
-    func carryOut(_ commands: [EditCommand], joining name: String?) {
+    /// - Returns: as in `perform`.
+    func carryOut(_ commands: [EditCommand], joining name: String?) -> Bool {
         var key: String?
         if let name {
             let time = now(), last = lastChange
@@ -147,8 +151,10 @@ final class DocumentModel {
             key = "\(name) \(number)"
         }
         // Refused only if something would end up outside the limits of the file format. Then nothing happens.
-        try? session.perform(commands, mergeKey: key)
+        let isDone = (try? session.perform(commands, mergeKey: key)) != nil
         sessionChanged()
+        if !isDone { note("Not done: it would go beyond the limits of a drawing") }
+        return isDone
     }
 
     /// Call after every change of the session.
@@ -253,8 +259,7 @@ final class DocumentModel {
         state.tool = .polygon
         corners = []
         cancelDrag()
-        guard let step = CanvasDrag.finishing(state) else { return }
-        perform(step.commands)
+        guard let step = CanvasDrag.finishing(state), perform(step.commands) else { return }
         note(described("Draw Polygon", on: step.selection))
         remember("Draw", on: step.selection)
         select(step.selection)
@@ -279,8 +284,7 @@ final class DocumentModel {
         let change = tool == .select || tool == .nodes ? drag?.name : nil, drawn = AppCommand.tool(tool).entry?.title.replacing("Draw ", with: "")
         cancelDrag()
         corners = step.corners
-        perform(step.commands)
-        if !step.commands.isEmpty {
+        if perform(step.commands), !step.commands.isEmpty {
             if let change { note(change, on: step.selection) } else {
                 note(described("Draw \(drawn ?? "")", on: step.selection))
                 remember("Draw", on: step.selection)

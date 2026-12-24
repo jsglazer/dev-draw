@@ -37,8 +37,12 @@ struct LibraryPanel: View {
             attempt {
                 let urls = try result.get()
                 if picking == .folder { return try urls.first.map(library.choose) ?? () }
-                try library.add(urls)
-                model.note("Add to Image Library: " + (urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) pictures"))
+                Task {
+                    do {
+                        try await library.add(urls)
+                        model.note("Add to Image Library: " + (urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) pictures"))
+                    } catch { problem = error.localizedDescription }
+                }
             }
         }
         .sheet(item: $edited) { FieldsSheet(library: library, item: $0) }

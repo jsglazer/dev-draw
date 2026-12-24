@@ -176,21 +176,23 @@ final class ImageLibrary {
     // MARK: Changing
 
     /// Copies picture files into the folder. A file with the same name is never replaced.
-    func add(_ urls: [URL]) throws {
+    /// They are read away from the main thread, because one in the cloud may first have to be downloaded.
+    func add(_ urls: [URL]) async throws {
         guard folder != nil else { throw Problem.noFolder }
         defer { load() }
         for url in urls {
             let isOpen = url.startAccessingSecurityScopedResource()
             defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
             guard Self.extensions.contains(url.pathExtension.lowercased()) else { throw Problem.notAPicture(url.lastPathComponent) }
-            guard let data = Self.contents(of: url) else { throw Problem.unreadable(url.lastPathComponent) }
+            let (contents, fields) = await Task.detached { (Self.contents(of: url), Self.contents(of: Self.fieldFile(of: url))) }.value
+            guard let data = contents else { throw Problem.unreadable(url.lastPathComponent) }
             let isPicture = url.pathExtension.lowercased() == "svg" ? SVGPicture(data) != nil : PictureImport.picture(from: data) != nil
             guard isPicture, data.count <= Self.maxSize else { throw Problem.notAPicture(url.lastPathComponent) }
             try write(
                 data,
                 named: url.deletingPathExtension().lastPathComponent,
                 as: url.pathExtension.lowercased(),
-                fields: Self.contents(of: Self.fieldFile(of: url)),
+                fields: fields,
             )
         }
     }

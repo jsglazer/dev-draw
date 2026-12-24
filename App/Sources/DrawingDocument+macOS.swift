@@ -55,6 +55,46 @@
             controller.shouldCascadeWindows = true
             addWindowController(controller)
             model.note(fileURL == nil ? "New Drawing" : "Open “\(drawingName)”")
+            followView()
+        }
+
+        // MARK: The next launch
+
+        /// AppKit brings back the drawings, tabs and windows. This adds how each drawing was shown.
+        private enum ViewKey { static let zoom = "zoom", inspector = "inspector", tab = "inspectorTab", layers = "layers" }
+        private static let tabs: [InspectorTab] = [.style, .data, .library]
+        private static let layersPlaces: [LayersPlace] = [.hidden, .sidebar, .floating]
+
+        /// Has the state written again whenever the view changes, from now on.
+        private func followView() {
+            guard let model else { return }
+            withObservationTracking {
+                _ = (model.zoom, model.showsInspector, model.inspectorTab, model.layersPlace)
+            } onChange: { [weak self] in
+                Task { @MainActor in
+                    self?.invalidateRestorableState()
+                    self?.followView()
+                }
+            }
+        }
+
+        override func encodeRestorableState(with coder: NSCoder) {
+            super.encodeRestorableState(with: coder)
+            guard let model else { return }
+            coder.encode(Double(model.zoom), forKey: ViewKey.zoom)
+            coder.encode(model.showsInspector, forKey: ViewKey.inspector)
+            coder.encode(Self.tabs.firstIndex(of: model.inspectorTab) ?? 0, forKey: ViewKey.tab)
+            coder.encode(Self.layersPlaces.firstIndex(of: model.layersPlace) ?? 1, forKey: ViewKey.layers)
+        }
+
+        override func restoreState(with coder: NSCoder) {
+            super.restoreState(with: coder)
+            guard let model, coder.containsValue(forKey: ViewKey.zoom) else { return }
+            model.zoom = ZoomRange.step(coder.decodeDouble(forKey: ViewKey.zoom), by: 1)
+            model.showsInspector = coder.decodeBool(forKey: ViewKey.inspector)
+            let tab = coder.decodeInteger(forKey: ViewKey.tab), place = coder.decodeInteger(forKey: ViewKey.layers)
+            if Self.tabs.indices.contains(tab) { model.inspectorTab = Self.tabs[tab] }
+            if Self.layersPlaces.indices.contains(place) { model.layersPlace = Self.layersPlaces[place] }
         }
 
         // MARK: DocumentHost

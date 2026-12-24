@@ -99,12 +99,12 @@ struct LibraryTests {
         #expect(model.session.drawing == before)
     }
 
-    @Test func picturesAreAddedWithoutReplacingAny() throws {
+    @Test func picturesAreAddedWithoutReplacingAny() async throws {
         let other = try TemporaryFolder(), new = other.url.appending(path: "dot.png")
         try Self.pixel.write(to: new)
-        try library.add([new])
+        try await library.add([new])
         #expect(library.items.map(\.id) == ["cpu.svg", "dot 2.png", "dot.png"])
-        #expect(throws: ImageLibrary.Problem.self) { try library.add([folder.url.appending(path: "note.txt")]) }
+        await #expect(throws: ImageLibrary.Problem.self) { try await library.add([folder.url.appending(path: "note.txt")]) }
         #expect(library.items.count == 3)
     }
 

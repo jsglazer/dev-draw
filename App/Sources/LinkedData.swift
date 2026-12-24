@@ -209,7 +209,7 @@ extension DocumentModel {
         if selection.count == 1, let id = selection.first, var object = session.drawing.object(id) {
             let old = object.label.text
             object.label.text += (old.isEmpty || old.last?.isWhitespace == true ? "" : " ") + text
-            perform([.update(object)])
+            guard perform([.update(object)]) else { return }
             note("Insert \(key)", on: [id])
         } else {
             paste(text)

@@ -10,6 +10,8 @@
 
         @MainActor
         static func main() {
+            // The drawings that were open come back on the next launch, also where macOS is set to close the windows of an app that quits.
+            UserDefaults.standard.set(true, forKey: "NSQuitAlwaysKeepsWindows")
             let app = NSApplication.shared
             app.delegate = delegate
             app.run()

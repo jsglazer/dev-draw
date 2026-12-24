@@ -46,6 +46,27 @@
             document.close()
         }
 
+        @Test func theNextLaunchShowsADrawingAsItWas() throws {
+            defer { finish() }
+            (model.zoom, model.showsInspector, model.inspectorTab, model.layersPlace) = (2, false, .library, .hidden)
+            let coder = NSKeyedArchiver(requiringSecureCoding: true)
+            document.encodeRestorableState(with: coder)
+            let next = try DrawingDocument(contentsOf: url, ofType: "com.jsglazer.dev-draw.drawing")
+            let state = try NSKeyedUnarchiver(forReadingFrom: coder.encodedData)
+            next.restoreState(with: state)
+            let shown = try #require(next.model)
+            #expect(shown.zoom == 2 && !shown.showsInspector && shown.inspectorTab == .library && shown.layersPlace == .hidden)
+        }
+
+        @Test func aRefusedChangeIsNotReportedAsMade() throws {
+            defer { finish() }
+            var shape = try #require(model.shape("a"))
+            shape.x = 1e9
+            let before = model.session.drawing
+            #expect(!model.perform([.update(.shape(shape))], name: "position"))
+            #expect(model.session.drawing == before && model.lastCommand.hasPrefix("Not done"))
+        }
+
         /// Menu commands travel from the first responder of the window to the document, so the page has to be the first responder from the start.
         @Test func theMenuBarReachesThePage() async throws {
             defer { finish() }

@@ -8,7 +8,8 @@
         override nonisolated var maximumRecentDocumentCount: Int { 15 }
     }
 
-    /// The Open Recent menu. The one AppKit adds to a menu built in code stays empty after a relaunch until another file is opened, so this one reads the list each time it opens.
+    /// The Open Recent menu. The one AppKit adds to a menu built in code stays empty after a relaunch until another file is opened, so this one reads the list
+    /// each time it opens.
     @MainActor
     final class RecentMenu: NSObject, NSMenuDelegate {
         /// NSMenu does not keep its delegate.
