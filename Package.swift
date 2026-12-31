@@ -12,7 +12,7 @@ let package = Package(
     ],
     dependencies: [
         // Pinned to an exact version on purpose: SwaTex is young and its layout numbers are in our fixtures.
-        .package(url: "https://github.com/PhraseHQ/SwaTex", exact: "0.6.0"),
+        .package(url: "https://github.com/PhraseHQ/SwaTex", exact: "0.6.1"),
     ],
     targets: [
         // Pure logic. No UI framework, no files, clock, network or random calls.
